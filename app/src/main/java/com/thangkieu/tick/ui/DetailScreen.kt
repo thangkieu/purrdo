@@ -1,0 +1,282 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package com.thangkieu.tick.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.thangkieu.tick.data.ListEntity
+import com.thangkieu.tick.data.TaskEntity
+import kotlinx.coroutines.delay
+import java.time.LocalDate
+
+private val offsets = listOf(0 to "On time", 10 to "10 min before", 60 to "1 hour before", 1440 to "1 day before")
+
+/** The task page. It grows out of the task's card in the list and shrinks back into it. */
+@Composable
+fun DetailScreen(
+    task: TaskEntity,
+    lists: List<ListEntity>,
+    sharedScope: SharedTransitionScope,
+    visibilityScope: AnimatedVisibilityScope,
+    onBack: () -> Unit,
+    onSave: (TaskEntity) -> Unit,
+    onToggle: (TaskEntity) -> Unit,
+    onDelete: (TaskEntity) -> Unit,
+) {
+    var draft by remember(task.id) { mutableStateOf(task) }
+    var pickDate by remember { mutableStateOf(false) }
+    var pickTime by remember { mutableStateOf(false) }
+    var listMenu by remember { mutableStateOf(false) }
+    val today = LocalDate.now()
+
+    // Keep done state in step with the list, but keep the user's edits.
+    LaunchedEffect(task.done) { draft = draft.copy(done = task.done, doneAt = task.doneAt) }
+    // Save edits shortly after typing stops.
+    LaunchedEffect(draft) {
+        delay(350)
+        if (draft != task && draft.title.isNotBlank()) onSave(draft)
+    }
+    fun leave() {
+        if (draft != task && draft.title.isNotBlank()) onSave(draft)
+        onBack()
+    }
+    BackHandler { leave() }
+
+    with(sharedScope) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier
+                .fillMaxSize()
+                .sharedBounds(
+                    rememberSharedContentState(key = "task-${task.id}"),
+                    animatedVisibilityScope = visibilityScope,
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                ),
+        ) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { onDelete(task) }) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Card {
+                        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 8.dp)) {
+                            CheckCircle(checked = draft.done, onToggle = { onToggle(task) }, label = draft.title)
+                            TextField(
+                                value = draft.title,
+                                onValueChange = { draft = draft.copy(title = it) },
+                                textStyle = MaterialTheme.typography.headlineMedium,
+                                colors = clearFieldColors(),
+                                placeholder = { Text("Task name") },
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        TextField(
+                            value = draft.notes,
+                            onValueChange = { draft = draft.copy(notes = it) },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            colors = clearFieldColors(),
+                            placeholder = { Text("Add notes") },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 8.dp, bottom = 8.dp),
+                        )
+                    }
+                    Card {
+                        val day = draft.dueDate?.let { LocalDate.ofEpochDay(it) }
+                        DetailRow(Icons.Filled.DateRange, "Date", day?.let { formatDay(it, today) } ?: "No date", onClick = { pickDate = true }) {
+                            if (day != null) {
+                                IconButton(onClick = { draft = draft.copy(dueDate = null, dueMinute = null, remind = false) }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Remove date", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        Divider()
+                        DetailRow(TickIcons.Clock, "Time", draft.dueMinute?.let { formatMinute(it) } ?: "No time", onClick = { pickTime = true }) {
+                            if (draft.dueMinute != null) {
+                                IconButton(onClick = { draft = draft.copy(dueMinute = null) }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Remove time", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        Divider()
+                        Box {
+                            val current = lists.firstOrNull { it.id == draft.listId }
+                            DetailRow(TickIcons.ListIcon, "List", current?.name ?: "None", onClick = { listMenu = true }) {
+                                if (current != null) ListDot(current.color, Modifier.padding(end = 12.dp), size = 10.dp)
+                            }
+                            DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
+                                DropdownMenuItem(text = { Text("None") }, onClick = { draft = draft.copy(listId = null); listMenu = false })
+                                lists.forEach { l ->
+                                    DropdownMenuItem(
+                                        text = { Text(l.name) },
+                                        leadingIcon = { ListDot(l.color, size = 10.dp) },
+                                        onClick = { draft = draft.copy(listId = l.id); listMenu = false },
+                                    )
+                                }
+                            }
+                        }
+                        Divider()
+                        DetailRow(
+                            Icons.Filled.Notifications,
+                            "Reminder",
+                            when {
+                                draft.dueDate == null -> "Pick a date first"
+                                !draft.remind -> "Off"
+                                else -> "Notifies you " + offsets.first { it.first == draft.remindOffset || it == offsets.last() }.second.lowercase()
+                            },
+                            onClick = { if (draft.dueDate != null) draft = draft.copy(remind = !draft.remind) },
+                        ) {
+                            Switch(
+                                checked = draft.remind && draft.dueDate != null,
+                                onCheckedChange = { draft = draft.copy(remind = it) },
+                                enabled = draft.dueDate != null,
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = draft.remind && draft.dueDate != null,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            FlowRow(
+                                Modifier.padding(start = 56.dp, end = 16.dp, bottom = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                offsets.forEach { (min, label) ->
+                                    FilterChip(draft.remindOffset == min, { draft = draft.copy(remindOffset = min) }, { Text(label) }, colors = chipColors())
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Box(Modifier.padding(16.dp)) {
+                    if (draft.done) {
+                        FilledTonalButton(onClick = { onToggle(task) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+                            Text("Mark as not done", style = MaterialTheme.typography.titleMedium)
+                        }
+                    } else {
+                        Button(onClick = { onToggle(task) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+                            Icon(Icons.Filled.Check, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text("Mark as done", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (pickDate) {
+        DateDialog(draft.dueDate?.let { LocalDate.ofEpochDay(it) } ?: today, onDismiss = { pickDate = false }) {
+            draft = draft.copy(dueDate = it.toEpochDay()); pickDate = false
+        }
+    }
+    if (pickTime) {
+        TimeDialog(draft.dueMinute ?: (9 * 60), onDismiss = { pickTime = false }) {
+            draft = draft.copy(dueMinute = it, dueDate = draft.dueDate ?: today.toEpochDay()); pickTime = false
+        }
+    }
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 4.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Divider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+@Composable
+private fun DetailRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min = 60.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.size(14.dp))
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            trailing()
+        }
+    }
+}
+
+@Composable
+private fun clearFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent,
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+)

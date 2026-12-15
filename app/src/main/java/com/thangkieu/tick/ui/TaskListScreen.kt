@@ -1,0 +1,524 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
+
+package com.thangkieu.tick.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.thangkieu.tick.data.ListEntity
+import com.thangkieu.tick.data.TaskEntity
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private fun doneOn(t: TaskEntity, day: LocalDate): Boolean {
+    val at = t.doneAt ?: return false
+    return Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate() == day
+}
+
+/** Which tasks a view shows. Done tasks in Today only count if they were finished today. */
+fun visibleTasks(all: List<TaskEntity>, filter: Filter, today: LocalDate): Pair<List<TaskEntity>, List<TaskEntity>> {
+    val t = today.toEpochDay()
+    val match: (TaskEntity) -> Boolean = when (filter) {
+        Filter.Today -> { x -> x.dueDate != null && x.dueDate <= t && (!x.done || doneOn(x, today)) }
+        Filter.Upcoming -> { x -> x.dueDate != null && x.dueDate > t }
+        Filter.All -> { _ -> true }
+        is Filter.InList -> { x -> x.listId == filter.id }
+    }
+    val shown = all.filter(match)
+    return shown.filter { !it.done } to shown.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
+}
+
+@Composable
+fun TaskListScreen(
+    tasks: List<TaskEntity>,
+    lists: List<ListEntity>,
+    filter: Filter,
+    snackbar: SnackbarHostState,
+    sharedScope: SharedTransitionScope,
+    visibilityScope: AnimatedVisibilityScope,
+    onFilter: (Filter) -> Unit,
+    onToggle: (TaskEntity) -> Unit,
+    onDelete: (TaskEntity) -> Unit,
+    onOpen: (TaskEntity) -> Unit,
+    onNewTask: () -> Unit,
+    onNewList: () -> Unit,
+    onColours: () -> Unit,
+    onRamble: () -> Unit,
+) {
+    val today = LocalDate.now()
+    val (open, done) = remember(tasks, filter, today) { visibleTasks(tasks, filter, today) }
+    val listsById = remember(lists) { lists.associateBy { it.id } }
+    var doneOpen by rememberSaveable { mutableStateOf(true) }
+    // Rows rise in one after another on first open only.
+    var firstOpen by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(700); firstOpen = false }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalIconButton(onClick = onRamble, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(18.dp)) {
+                    Icon(TickIcons.Mic, contentDescription = "Ramble: talk and turn it into tasks")
+                }
+                ExtendedFloatingActionButton(
+                    onClick = onNewTask,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("New task") },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            Header(filter, lists, open.size, done.size, onColours)
+            FilterRow(filter, lists, tasks, today, onFilter, onNewList)
+            Spacer(Modifier.height(4.dp))
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp + padding.calculateBottomPadding()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (open.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyState(allDone = done.isNotEmpty(), filter = filter, modifier = Modifier.animateItem())
+                    }
+                }
+                taskItems(open) { index, t ->
+                    SwipeRow(
+                        task = t,
+                        list = t.listId?.let { listsById[it] },
+                        showList = filter !is Filter.InList,
+                        today = today,
+                        index = index,
+                        animateIn = firstOpen,
+                        sharedScope = sharedScope,
+                        visibilityScope = visibilityScope,
+                        onToggle = onToggle,
+                        onDelete = onDelete,
+                        onOpen = onOpen,
+                    )
+                }
+                if (done.isNotEmpty()) {
+                    item(key = "done-header") {
+                        DoneHeader(done.size, doneOpen, { doneOpen = !doneOpen }, Modifier.animateItem())
+                    }
+                    if (doneOpen) {
+                        taskItems(done) { index, t ->
+                            SwipeRow(
+                                task = t,
+                                list = t.listId?.let { listsById[it] },
+                                showList = filter !is Filter.InList,
+                                today = today,
+                                index = index,
+                                animateIn = false,
+                                sharedScope = sharedScope,
+                                visibilityScope = visibilityScope,
+                                onToggle = onToggle,
+                                onDelete = onDelete,
+                                onOpen = onOpen,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Small helper so both sections share the same keyed rows, which lets a row glide between them. */
+private fun androidx.compose.foundation.lazy.LazyListScope.taskItems(
+    tasks: List<TaskEntity>,
+    content: @Composable androidx.compose.foundation.lazy.LazyItemScope.(Int, TaskEntity) -> Unit,
+) {
+    items(count = tasks.size, key = { tasks[it].id }, contentType = { "task" }) { i -> content(i, tasks[i]) }
+}
+
+@Composable
+private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, doneCount: Int, onColours: () -> Unit) {
+    val title = when (filter) {
+        Filter.Today -> "Today"
+        Filter.Upcoming -> "Upcoming"
+        Filter.All -> "All tasks"
+        is Filter.InList -> lists.firstOrNull { it.id == filter.id }?.name ?: "List"
+    }
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onColours) {
+                Icon(TickIcons.Palette, contentDescription = "App colour", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedContent(
+                targetState = title,
+                transitionSpec = {
+                    (slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it / 2 } + fadeIn(tween(180))) togetherWith
+                        (slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(120)))
+                },
+                modifier = Modifier.weight(1f),
+                label = "title",
+            ) { t ->
+                Text(t, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+            if (filter == Filter.Today) {
+                ProgressRing(done = doneCount, total = openCount + doneCount)
+            } else {
+                Text(
+                    if (openCount == 1) "1 open" else "$openCount open",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterRow(
+    filter: Filter,
+    lists: List<ListEntity>,
+    tasks: List<TaskEntity>,
+    today: LocalDate,
+    onFilter: (Filter) -> Unit,
+    onNewList: () -> Unit,
+) {
+    val colors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primary,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
+    )
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { Text("Today") }, colors = colors, shape = RoundedCornerShape(12.dp)) }
+        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { Text("Upcoming") }, colors = colors, shape = RoundedCornerShape(12.dp)) }
+        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { Text("All") }, colors = colors, shape = RoundedCornerShape(12.dp)) }
+        item(key = "divider") { VerticalDivider(Modifier.height(24.dp).padding(horizontal = 2.dp)) }
+        items(lists, key = { "list-${it.id}" }) { l ->
+            val count = tasks.count { !it.done && it.listId == l.id }
+            FilterChip(
+                selected = filter == Filter.InList(l.id),
+                onClick = { onFilter(Filter.InList(l.id)) },
+                label = { Text(if (count > 0) "${l.name}  $count" else l.name) },
+                leadingIcon = { ListDot(l.color, size = 10.dp) },
+                colors = colors,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.animateItem(),
+            )
+        }
+        item(key = "new-list") {
+            AssistChip(
+                onClick = onNewList,
+                label = { Text("New list") },
+                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                shape = RoundedCornerShape(12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
+    task: TaskEntity,
+    list: ListEntity?,
+    showList: Boolean,
+    today: LocalDate,
+    index: Int,
+    animateIn: Boolean,
+    sharedScope: SharedTransitionScope,
+    visibilityScope: AnimatedVisibilityScope,
+    onToggle: (TaskEntity) -> Unit,
+    onDelete: (TaskEntity) -> Unit,
+    onOpen: (TaskEntity) -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggle(task)
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onDelete(task)
+                    true
+                }
+                SwipeToDismissBoxValue.Settled -> true
+            }
+        },
+        positionalThreshold = { it * 0.35f },
+    )
+    // First open: each row rises a little after the one above it.
+    val enter = remember { Animatable(if (animateIn) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (enter.value < 1f) {
+            delay(40L * index.coerceAtMost(8))
+            enter.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
+        }
+    }
+    SwipeToDismissBox(
+        state = state,
+        modifier = Modifier
+            .animateItem(
+                fadeInSpec = tween(220),
+                placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
+                fadeOutSpec = tween(160),
+            )
+            .graphicsLayer {
+                alpha = enter.value
+                translationY = (1f - enter.value) * 24.dp.toPx()
+            },
+        backgroundContent = { SwipeBackground(state.dismissDirection, state.progress, task.done) },
+    ) {
+        with(sharedScope) {
+            TaskRow(
+                task = task,
+                list = list,
+                showList = showList,
+                today = today,
+                onToggle = {
+                    if (!task.done) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggle(task)
+                },
+                onOpen = { onOpen(task) },
+                modifier = Modifier.sharedBounds(
+                    rememberSharedContentState(key = "task-${task.id}"),
+                    animatedVisibilityScope = visibilityScope,
+                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwipeBackground(direction: SwipeToDismissBoxValue, progress: Float, done: Boolean) {
+    val finishing = direction == SwipeToDismissBoxValue.StartToEnd
+    val bg by animateColorAsState(
+        when (direction) {
+            SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primary
+            SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error
+            SwipeToDismissBoxValue.Settled -> Color.Transparent
+        },
+        tween(150),
+        label = "swipeBg",
+    )
+    val iconScale by animateFloatAsState(if (progress > 0.35f) 1.15f else 0.8f, spring(dampingRatio = 0.45f), label = "swipeIcon")
+    Box(
+        Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(bg).padding(horizontal = 24.dp),
+        contentAlignment = if (finishing) Alignment.CenterStart else Alignment.CenterEnd,
+    ) {
+        if (direction != SwipeToDismissBoxValue.Settled) {
+            Icon(
+                if (finishing) Icons.Filled.Check else Icons.Filled.Delete,
+                contentDescription = null,
+                tint = if (finishing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
+                modifier = Modifier.scale(iconScale),
+            )
+        }
+    }
+}
+
+@Composable
+fun TaskRow(
+    task: TaskEntity,
+    list: ListEntity?,
+    showList: Boolean,
+    today: LocalDate,
+    onToggle: () -> Unit,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val due = dueLabel(task, today)
+    val overdue = !task.done && task.dueDate != null && task.dueDate < today.toEpochDay()
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier.heightIn(min = 64.dp).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CheckCircle(checked = task.done, onToggle = onToggle, label = task.title)
+            Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                StrikeText(
+                    text = task.title,
+                    struck = task.done,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    mutedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val showListHere = showList && list != null
+                if (due != null || showListHere || task.remind) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (showListHere && list != null) {
+                            ListDot(list.color)
+                            Text(list.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (due != null) Text("·", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (due != null) {
+                            Text(
+                                due,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        if (task.remind && !task.done) {
+                            Icon(Icons.Filled.Notifications, contentDescription = "Reminder on", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoneHeader(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val rotation by animateFloatAsState(if (open) 0f else -90f, spring(dampingRatio = 0.7f), label = "chevron")
+    Surface(onClick = onToggle, color = Color.Transparent, shape = RoundedCornerShape(12.dp), modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Done", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                AnimatedContent(count, label = "doneCount") { Text("$it", style = MaterialTheme.typography.labelMedium) }
+            }
+            Spacer(Modifier.weight(1f))
+            Icon(
+                Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (open) "Hide done tasks" else "Show done tasks",
+                modifier = Modifier.graphicsLayer { rotationZ = rotation },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(allDone: Boolean, filter: Filter, modifier: Modifier = Modifier) {
+    val breathe = rememberInfiniteTransition(label = "breathe")
+    val s by breathe.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breatheScale")
+    Column(modifier.fillMaxWidth().padding(top = 56.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(96.dp).scale(s).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(if (allDone) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            when {
+                allDone -> "All done here"
+                filter == Filter.Today -> "Nothing due today"
+                else -> "Nothing here yet"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (allDone) "Nice work. Enjoy the rest of your day." else "Tap New task, or the mic to talk it through.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}

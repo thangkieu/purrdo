@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Tick" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/tick_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <color name="tick_background">#FBF8F3</color>
+    <color name="tick_primary">#1D6B86</color>
+    <color name="ic_launcher_background">#1D6B86</color>
+</resources>

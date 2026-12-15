@@ -1,0 +1,163 @@
+package com.thangkieu.tick.ai
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+/** A task found in a ramble, before the user keeps or drops it. */
+data class Suggestion(
+    val title: String,
+    val dueDate: LocalDate? = null,
+    val dueMinute: Int? = null,
+    val listName: String? = null,
+)
+
+/**
+ * Turns a ramble into tasks with simple rules, all on the phone.
+ * Used when Gemini Nano isn't on the phone, or as a backup if it fails.
+ */
+object RambleParser {
+    private val verbs = setOf(
+        "call", "ring", "phone", "text", "message", "email", "send", "buy", "get", "pick", "grab", "order",
+        "book", "pay", "plan", "finish", "write", "clean", "fix", "check", "submit", "review", "return",
+        "renew", "cancel", "schedule", "make", "take", "bring", "prepare", "read", "update", "reply",
+        "ask", "tell", "remind", "visit", "meet", "water", "wash", "cook", "drop", "collect", "print",
+        "sign", "file", "post", "go", "start", "sort", "organise", "organize", "move", "change",
+    )
+
+    private val fillers = listOf(
+        "okay", "ok", "so", "um", "uhm", "uh", "erm", "oh", "and", "also", "then", "well", "like", "right",
+        "yeah", "anyway", "plus",
+        "i need to", "i have to", "i've got to", "i've gotta", "i gotta", "i got to", "i must", "i should",
+        "i want to", "i'd like to", "i'll need to", "need to", "have to", "got to", "gotta", "must", "should",
+        "remember to", "don't forget to", "dont forget to", "remind me to", "please", "we need to",
+        "someone has to", "someone needs to", "i also need to", "i also have to", "let me", "i will", "i'll",
+        "i think", "maybe",
+    ).sortedByDescending { it.length }
+
+    private val weekdays = mapOf(
+        "monday" to DayOfWeek.MONDAY, "tuesday" to DayOfWeek.TUESDAY, "wednesday" to DayOfWeek.WEDNESDAY,
+        "thursday" to DayOfWeek.THURSDAY, "friday" to DayOfWeek.FRIDAY, "saturday" to DayOfWeek.SATURDAY,
+        "sunday" to DayOfWeek.SUNDAY,
+        "mon" to DayOfWeek.MONDAY, "tue" to DayOfWeek.TUESDAY, "tues" to DayOfWeek.TUESDAY, "wed" to DayOfWeek.WEDNESDAY,
+        "thu" to DayOfWeek.THURSDAY, "thurs" to DayOfWeek.THURSDAY, "fri" to DayOfWeek.FRIDAY,
+        "sat" to DayOfWeek.SATURDAY, "sun" to DayOfWeek.SUNDAY,
+    )
+
+    private val groceryWords = setOf(
+        "eggs", "milk", "rice", "bread", "fruit", "vegetables", "veggies", "groceries", "coffee", "tea", "butter",
+        "cheese", "chicken", "fish", "meat", "noodles", "oil", "sugar", "salt", "snacks", "water", "juice", "beans",
+    )
+    private val workWords = setOf(
+        "team", "meeting", "client", "report", "deck", "sprint", "boss", "manager", "standup", "slides",
+        "presentation", "deadline", "invoice", "colleague", "pr", "deploy", "review", "office", "work",
+    )
+
+    fun parse(text: String, today: LocalDate, listNames: List<String>): List<Suggestion> =
+        splitClauses(text).mapNotNull { clause(it, today, listNames) }.take(12)
+
+    fun splitClauses(text: String): List<String> {
+        val verbAlt = verbs.joinToString("|")
+        val parts = text
+            .replace('\n', '.')
+            .split(Regex("[.;!?]+|,|\\s+(?:and then|then|and also|also|oh and|plus)\\s+", RegexOption.IGNORE_CASE))
+            .flatMap { it.split(Regex("\\s+and\\s+(?=(?:i\\s+(?:need|have|must|should)\\s+to\\s+)?(?:$verbAlt)\\b)", RegexOption.IGNORE_CASE)) }
+        return parts.map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun clause(raw: String, today: LocalDate, listNames: List<String>): Suggestion? {
+        var s = " " + raw.trim().trimEnd('.', ',') + " "
+        var date: LocalDate? = null
+        var minute: Int? = null
+
+        fun cut(regex: Regex, onMatch: (MatchResult) -> Unit) {
+            val m = regex.find(s) ?: return
+            onMatch(m)
+            s = s.removeRange(m.range).let { " " + it.trim() + " " }
+        }
+
+        cut(Regex("\\s(?:by|on|for)?\\s*(today|tonight|this (?:morning|afternoon|evening))\\b", RegexOption.IGNORE_CASE)) {
+            date = today
+            when (it.groupValues[1].lowercase()) {
+                "tonight", "this evening" -> minute = minute ?: (20 * 60)
+                "this morning" -> minute = minute ?: (9 * 60)
+                "this afternoon" -> minute = minute ?: (14 * 60)
+            }
+        }
+        cut(Regex("\\s(?:by|on|for)?\\s*(tomorrow|tmr|tmrw)(?:\\s+(morning|afternoon|evening|night))?\\b", RegexOption.IGNORE_CASE)) {
+            date = today.plusDays(1)
+            when (it.groupValues[2].lowercase()) {
+                "morning" -> minute = 9 * 60
+                "afternoon" -> minute = 14 * 60
+                "evening", "night" -> minute = 20 * 60
+            }
+        }
+        cut(Regex("\\s(?:by|on|for)?\\s*next week\\b", RegexOption.IGNORE_CASE)) {
+            date = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+        }
+        // A weekday counts as a due date, unless it points back ("from Sunday", "last Friday").
+        val dayAlt = weekdays.keys.sortedByDescending { it.length }.joinToString("|")
+        val dayRegex = Regex("\\s(by|on|this|next|before|from|last|since)?\\s*($dayAlt)\\b", RegexOption.IGNORE_CASE)
+        dayRegex.find(s)?.let { m ->
+            val lead = m.groupValues[1].lowercase()
+            if (lead !in setOf("from", "last", "since") && date == null) {
+                val dow = weekdays.getValue(m.groupValues[2].lowercase())
+                var d = today.with(TemporalAdjusters.nextOrSame(dow))
+                if (d == today && lead != "this") d = d.plusDays(7)
+                if (lead == "next" && d.isBefore(today.plusDays(7))) d = d.plusDays(7)
+                date = d
+                s = s.removeRange(m.range).let { " " + it.trim() + " " }
+            }
+        }
+        cut(Regex("\\s(?:at|by|around|before)?\\s*(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)(?=\\s)", RegexOption.IGNORE_CASE)) {
+            var h = it.groupValues[1].toInt() % 12
+            val min = it.groupValues[2].toIntOrNull() ?: 0
+            if (it.groupValues[3].lowercase().startsWith("p")) h += 12
+            if (min < 60) minute = h * 60 + min
+        }
+        if (minute == null) {
+            cut(Regex("\\s(?:at|by|around)\\s+([01]?\\d|2[0-3])[:.](\\d{2})(?=\\s)", RegexOption.IGNORE_CASE)) {
+                minute = it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt()
+            }
+        }
+        cut(Regex("\\s(?:at|by|around)?\\s*(noon|midday)\\b", RegexOption.IGNORE_CASE)) { minute = 12 * 60 }
+
+        var title = s.trim()
+        repeat(6) {
+            val lower = title.lowercase()
+            val f = fillers.firstOrNull { lower == it || lower.startsWith("$it ") || lower.startsWith("$it,") }
+            if (f != null) title = title.substring(f.length).trimStart(' ', ',')
+        }
+        title = title.trim().trimEnd(',', '-', ' ')
+        title = title.replace(Regex("\\s+(?:by|on|at|before|for)$", RegexOption.IGNORE_CASE), "").trim()
+        if (title.length < 3 || fillers.contains(title.lowercase())) return null
+        title = title.replaceFirstChar { it.uppercase() }
+        if (date == null && minute != null) date = today
+
+        val words = title.lowercase().split(Regex("[^a-z']+")).toSet()
+        val list = listNames.firstOrNull { name -> title.lowercase().contains(name.lowercase()) }
+            ?: listNames.firstOrNull { it.equals("Groceries", true) || it.equals("Shopping", true) }?.takeIf { words.any { w -> w in groceryWords } }
+            ?: listNames.firstOrNull { it.equals("Work", true) }?.takeIf { words.any { w -> w in workWords } }
+
+        return Suggestion(title = title, dueDate = date, dueMinute = minute, listName = list)
+    }
+
+    /** Reads Gemini Nano's answer: one task per line, as "title | date | time | list". */
+    fun parseModelLines(output: String, listNames: List<String>): List<Suggestion> =
+        output.lines().mapNotNull { line ->
+            val clean = line.trim().removePrefix("-").removePrefix("*").replace(Regex("^\\d+[.)]\\s*"), "").trim()
+            val cols = clean.split('|').map { it.trim() }
+            if (cols.size < 2) return@mapNotNull null
+            val title = cols[0].trim('"', ' ')
+            if (title.isBlank() || title.equals("title", true)) return@mapNotNull null
+            val date = cols.getOrNull(1)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val minute = cols.getOrNull(2)?.let { t ->
+                Regex("^(\\d{1,2}):(\\d{2})$").find(t)?.let { m ->
+                    val h = m.groupValues[1].toInt(); val mm = m.groupValues[2].toInt()
+                    if (h in 0..23 && mm in 0..59) h * 60 + mm else null
+                }
+            }
+            val list = cols.getOrNull(3)?.let { l -> listNames.firstOrNull { it.equals(l, ignoreCase = true) } }
+            Suggestion(title.replaceFirstChar { it.uppercase() }, date, minute, list)
+        }.take(12)
+}

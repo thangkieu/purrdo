@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tick</string>
+    <string name="widget_wide_label">Tick tasks</string>
+    <string name="widget_wide_description">Your open tasks. Tick them off right on the home screen.</string>
+    <string name="widget_small_label">Tick today</string>
+    <string name="widget_small_description">How much of today is done, and what\'s next.</string>
+</resources>

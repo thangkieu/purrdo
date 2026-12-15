@@ -1,0 +1,80 @@
+package com.thangkieu.tick
+
+import com.thangkieu.tick.ai.RambleParser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+
+class RambleParserTest {
+    // A Tuesday.
+    private val today = LocalDate.of(2026, 12, 15)
+    private val lists = listOf("Personal", "Work", "Groceries")
+
+    @Test
+    fun splitsOnCommasThenAndVerbs() {
+        val got = RambleParser.parse("buy milk and call dad, then book dentist", today, lists)
+        assertEquals(listOf("Buy milk", "Call dad", "Book dentist"), got.map { it.title })
+    }
+
+    @Test
+    fun keepsAndInsideATask() {
+        val got = RambleParser.parse("pick up eggs and rice", today, lists)
+        assertEquals(1, got.size)
+        assertEquals("Pick up eggs and rice", got[0].title)
+        assertEquals("Groceries", got[0].listName)
+    }
+
+    @Test
+    fun readsTomorrowAndTime() {
+        val got = RambleParser.parse("I need to call the bank tomorrow at 3pm", today, lists).single()
+        assertEquals("Call the bank", got.title)
+        assertEquals(today.plusDays(1), got.dueDate)
+        assertEquals(15 * 60, got.dueMinute)
+    }
+
+    @Test
+    fun timeAloneMeansToday() {
+        val got = RambleParser.parse("send the report by 5:30 pm", today, lists).single()
+        assertEquals(today, got.dueDate)
+        assertEquals(17 * 60 + 30, got.dueMinute)
+        assertEquals("Work", got.listName)
+    }
+
+    @Test
+    fun weekdayMeansTheNextOne() {
+        val friday = RambleParser.parse("pay rent on friday", today, lists).single()
+        assertEquals(LocalDate.of(2026, 12, 18), friday.dueDate)
+        val tuesday = RambleParser.parse("water the plants tuesday", today, lists).single()
+        assertEquals(LocalDate.of(2026, 12, 22), tuesday.dueDate)
+    }
+
+    @Test
+    fun pastWeekdayIsNotADueDate() {
+        val got = RambleParser.parse("reply to the email from monday", today, lists).single()
+        assertNull(got.dueDate)
+    }
+
+    @Test
+    fun dropsFillerOnlyClauses() {
+        val got = RambleParser.parse("okay so um. remember to renew passport. yeah", today, lists)
+        assertEquals(listOf("Renew passport"), got.map { it.title })
+    }
+
+    @Test
+    fun readsModelLines() {
+        val out = """
+            Call the bank | 2026-12-16 | 15:00 | Personal
+            - Buy eggs | none | none | groceries
+            title | date | time | list
+            Nonsense line
+        """.trimIndent()
+        val got = RambleParser.parseModelLines(out, lists)
+        assertEquals(2, got.size)
+        assertEquals(LocalDate.of(2026, 12, 16), got[0].dueDate)
+        assertEquals(15 * 60, got[0].dueMinute)
+        assertEquals("Buy eggs", got[1].title)
+        assertNull(got[1].dueDate)
+        assertEquals("Groceries", got[1].listName)
+    }
+}
