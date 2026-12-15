@@ -62,6 +62,13 @@ object RambleAi {
             - time: HH:MM in 24-hour time if the ramble says a time, otherwise none.
             - list: one of the user's lists if it clearly fits, otherwise none.
             - Only include things the user needs to do.
+            - Every separate thing is its own line, even when the ramble has no commas or "and".
+              A new time or a new activity starts a new task.
+            Example ramble: meet friend at 7pm bible party at 5pm tomorrow buy milk
+            Example answer:
+            Meet friend | none | 19:00 | none
+            Bible party | none | 17:00 | none
+            Buy milk | ${today.plusDays(1)} | none | none
             Ramble:
             ""${'"'}${ramble.trim()}""${'"'}
         """.trimIndent()

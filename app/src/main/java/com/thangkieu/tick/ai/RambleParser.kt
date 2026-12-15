@@ -53,8 +53,25 @@ object RambleParser {
         "presentation", "deadline", "invoice", "colleague", "pr", "deploy", "review", "office", "work",
     )
 
-    fun parse(text: String, today: LocalDate, listNames: List<String>): List<Suggestion> =
-        splitClauses(text).mapNotNull { clause(it, today, listNames) }.take(12)
+    fun parse(text: String, today: LocalDate, listNames: List<String>): List<Suggestion> {
+        // A piece that only says when ("tomorrow", "on Friday morning") belongs to the task before it.
+        val pieces = mutableListOf<String>()
+        for (p in splitClauses(text)) {
+            if (pieces.isNotEmpty() && whenOnly.matches(p.trim())) pieces[pieces.size - 1] = pieces.last() + " " + p
+            else pieces += p
+        }
+        return pieces.mapNotNull { clause(it, today, listNames) }.take(12)
+    }
+
+    private val whenOnly: Regex by lazy {
+        val days = weekdays.keys.sortedByDescending { it.length }.joinToString("|")
+        Regex(
+            "(?:and\\s+|also\\s+)?(?:(?:on|by|this|next|at|before|around)\\s+)?" +
+                "(?:today|tonight|tomorrow|tmrw|tmr|next week|noon|midday|morning|afternoon|evening|night|$days)" +
+                "(?:\\s+(?:morning|afternoon|evening|night))?[.,!]?",
+            RegexOption.IGNORE_CASE,
+        )
+    }
 
     /** Reads one task typed in the New task box: its title, and any day, time or list in the words. */
     fun parseOne(text: String, today: LocalDate, listNames: List<String>): Suggestion? =
@@ -62,8 +79,14 @@ object RambleParser {
 
     fun splitClauses(text: String): List<String> {
         val verbAlt = verbs.joinToString("|")
+        // Speech often has no commas: "meet friend at 7pm bible party at 5pm".
+        // A clock time followed by more words ends one task, so cut there too.
         val parts = text
             .replace('\n', '.')
+            .replace(
+                Regex("(\\b\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)\\b|\\bnoon\\b|\\bmidday\\b)(?=\\s+[A-Za-z])", RegexOption.IGNORE_CASE),
+                "$1;",
+            )
             .split(Regex("[.;!?]+|,|\\s+(?:and then|then|and also|also|oh and|plus)\\s+", RegexOption.IGNORE_CASE))
             .flatMap { it.split(Regex("\\s+and\\s+(?=(?:i\\s+(?:need|have|must|should)\\s+to\\s+)?(?:$verbAlt)\\b)", RegexOption.IGNORE_CASE)) }
         return parts.map { it.trim() }.filter { it.isNotEmpty() }

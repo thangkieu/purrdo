@@ -90,9 +90,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun findTasks(text: String): Pair<List<Suggestion>, Boolean> {
         val today = LocalDate.now()
         val names = lists.value.map { it.name }
+        if (_aiStatus.value == AiStatus.Checking) _aiStatus.value = RambleAi.status()
+        val rules = RambleParser.parse(text, today, names)
         if (_aiStatus.value == AiStatus.Ready) {
-            RambleAi.extract(text, today, names)?.let { return it to true }
+            val ai = RambleAi.extract(text, today, names)
+            // If the simple rules find more tasks that each have their own day or time, the model has
+            // run two things together, so go with the rules.
+            val timed = rules.count { it.dueDate != null || it.dueMinute != null }
+            if (ai != null && !(rules.size > ai.size && timed > ai.size)) return ai to true
         }
-        return RambleParser.parse(text, today, names) to false
+        return rules to false
     }
 }

@@ -1,5 +1,6 @@
 package com.thangkieu.tick.ui
 
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.rememberUpdatedState
@@ -195,6 +196,7 @@ fun HoldMicButton(listening: Boolean, level: Float, onHoldStart: () -> Boolean, 
     )
     val start by rememberUpdatedState(onHoldStart)
     val end by rememberUpdatedState(onHoldEnd)
+    val view = LocalView.current
     Box(
         Modifier
             .size(56.dp)
@@ -205,7 +207,10 @@ fun HoldMicButton(listening: Boolean, level: Float, onHoldStart: () -> Boolean, 
             .pointerInput(Unit) {
                 detectTapGestures(onPress = {
                     if (start()) {
+                        Haptics.start(view)
+                        val pressed = System.currentTimeMillis()
                         tryAwaitRelease()
+                        if (System.currentTimeMillis() - pressed < 400) Haptics.tooShort(view) else Haptics.release(view)
                         end()
                     }
                 })

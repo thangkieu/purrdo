@@ -100,4 +100,25 @@ class RambleParserTest {
         assertEquals("Send slides", work.title)
         assertEquals("Work", work.listName)
     }
+
+    @Test
+    fun splitsSpokenItemsWithTheirOwnTimes() {
+        for (said in listOf(
+            "meet friend at 7pm, bible party at 5pm",
+            "meet friend at 7pm bible party at 5pm",
+            "meet friend at 7pm and bible party at 5pm",
+        )) {
+            val got = RambleParser.parse(said, today, lists)
+            assertEquals(said, listOf("Meet friend", "Bible party"), got.map { it.title })
+            assertEquals(said, listOf(19 * 60, 17 * 60), got.map { it.dueMinute })
+        }
+    }
+
+    @Test
+    fun keepsTheDayWithItsTask() {
+        val got = RambleParser.parse("call the bank at 3pm tomorrow then buy eggs", today, lists)
+        assertEquals(listOf("Call the bank", "Buy eggs"), got.map { it.title })
+        assertEquals(today.plusDays(1), got[0].dueDate)
+        assertEquals(15 * 60, got[0].dueMinute)
+    }
 }
