@@ -236,7 +236,7 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onColours) {
-                Icon(TickIcons.Palette, contentDescription = "App colour", tint = MaterialTheme.colorScheme.primary)
+                Icon(TickIcons.Palette, contentDescription = "Theme and colour", tint = MaterialTheme.colorScheme.primary)
             }
         }
         Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {

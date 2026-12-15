@@ -165,6 +165,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                 onDismiss = { colours = false },
                 onPick = vm::setColor,
                 onWallpaper = vm::setMatchWallpaper,
+                onThemeMode = vm::setThemeMode,
             )
         }
     }

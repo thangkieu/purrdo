@@ -77,4 +77,16 @@ class RambleParserTest {
         assertNull(got[1].dueDate)
         assertEquals("Groceries", got[1].listName)
     }
+
+    @Test
+    fun readsOneTypedTask() {
+        val got = RambleParser.parseOne("call mum tomorrow 6pm", today, lists)!!
+        assertEquals("Call mum", got.title)
+        assertEquals(today.plusDays(1), got.dueDate)
+        assertEquals(18 * 60, got.dueMinute)
+        val plain = RambleParser.parseOne("water plants", today, lists)!!
+        assertNull(plain.dueDate)
+        assertNull(plain.dueMinute)
+        assertNull(RambleParser.parseOne("   ", today, lists))
+    }
 }

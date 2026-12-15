@@ -10,6 +10,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import com.thangkieu.tick.data.AppSettings
+import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.ui.tickColorScheme
@@ -40,12 +41,19 @@ sealed interface WidgetFilter {
 }
 
 object WidgetData {
-    fun schemes(context: Context, settings: AppSettings): Pair<ColorScheme, ColorScheme> =
-        if (settings.matchWallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    /** Light and dark colours for a widget. A fixed light or dark theme uses the same colours for both. */
+    fun schemes(context: Context, settings: AppSettings): Pair<ColorScheme, ColorScheme> {
+        val (light, dark) = if (settings.matchWallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             dynamicLightColorScheme(context) to dynamicDarkColorScheme(context)
         } else {
             tickColorScheme(settings.color.seed, dark = false) to tickColorScheme(settings.color.seed, dark = true)
         }
+        return when (settings.themeMode) {
+            ThemeMode.System -> light to dark
+            ThemeMode.Light -> light to light
+            ThemeMode.Dark -> dark to dark
+        }
+    }
 
     fun isToday(t: TaskEntity, today: LocalDate) = t.dueDate != null && t.dueDate <= today.toEpochDay()
 

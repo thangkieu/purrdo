@@ -2,6 +2,21 @@
 
 package com.thangkieu.tick.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Surface
+import com.thangkieu.tick.ai.RambleParser
 import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -68,6 +83,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
+import com.thangkieu.tick.data.ThemeMode
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
 import kotlinx.coroutines.launch
@@ -88,6 +107,11 @@ fun chipColors() = FilterChipDefaults.filterChipColors(
 )
 
 /** The New task sheet. It slides up from the bottom with a spring. */
+/**
+ * New task is one box. Type "call mum tomorrow 6pm" and the day, time and list are picked out as you type,
+ * or set them with the icons under the box. Picking or typing a day turns the reminder on
+ * (at the time, or 9 AM when there's no time).
+ */
 @Composable
 fun NewTaskSheet(
     lists: List<ListEntity>,
@@ -99,110 +123,170 @@ fun NewTaskSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val today = LocalDate.now()
-    var title by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(initialDate) }
-    var minute by remember { mutableStateOf<Int?>(null) }
-    var listId by remember { mutableStateOf(initialListId) }
-    var remind by remember { mutableStateOf(false) }
+    var text by remember { mutableStateOf("") }
+    // What the user set with the icons. Null "touched" means: go by what the words say.
+    var dateTouched by remember { mutableStateOf(false) }
+    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var timeTouched by remember { mutableStateOf(false) }
+    var pickedMinute by remember { mutableStateOf<Int?>(null) }
+    var listTouched by remember { mutableStateOf(false) }
+    var pickedList by remember { mutableStateOf<Long?>(null) }
+    var dateMenu by remember { mutableStateOf(false) }
+    var listMenu by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
+    val names = remember(lists) { lists.map { it.name } }
+    val parsed = remember(text, names) { RambleParser.parseOne(text, today, names) }
+    val parsedListId = parsed?.listName?.let { n -> lists.firstOrNull { it.name.equals(n, true) }?.id }
+
+    val minute = if (timeTouched) pickedMinute else parsed?.dueMinute
+    val date = when {
+        dateTouched -> pickedDate ?: if (timeTouched && pickedMinute != null) today else null
+        parsed?.dueDate != null -> parsed.dueDate
+        timeTouched && pickedMinute != null -> today
+        else -> initialDate
+    }
+    val listId = if (listTouched) pickedList else parsedListId ?: initialListId
+    // A day you picked or typed turns the reminder on. The Today screen's default day doesn't.
+    val remind = date != null && (dateTouched || timeTouched || parsed?.dueDate != null || parsed?.dueMinute != null)
+    val title = parsed?.title ?: text.trim()
+
     fun submit() {
-        if (title.isBlank()) return
+        if (text.isBlank()) return
         onAdd(
             TaskEntity(
-                title = title.trim(),
+                title = title.ifBlank { text.trim() }.replaceFirstChar { it.uppercase() },
                 dueDate = date?.toEpochDay(),
                 dueMinute = if (date != null) minute else null,
-                remind = remind && date != null,
+                remind = remind,
                 listId = listId,
             ),
         )
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).imePadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SheetTitle("New task")
             OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                placeholder = { Text("What needs doing?") },
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text("Call mum tomorrow 6pm") },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(18.dp),
+                textStyle = MaterialTheme.typography.titleMedium,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 singleLine = true,
             )
-            Label("When")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val isCustom = date != null && date != today && date != today.plusDays(1)
-                FilterChip(date == today, { date = today }, { Text("Today") }, colors = chipColors())
-                FilterChip(date == today.plusDays(1), { date = today.plusDays(1) }, { Text("Tomorrow") }, colors = chipColors())
-                FilterChip(
-                    isCustom,
-                    { pickDate = true },
-                    { Text(if (isCustom) formatDay(date!!, today) else "Pick a date") },
-                    leadingIcon = { Icon(Icons.Filled.DateRange, null, Modifier.size(18.dp)) },
-                    colors = chipColors(),
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box {
+                    PickChip(
+                        icon = { Icon(Icons.Filled.DateRange, contentDescription = "Date", Modifier.size(18.dp)) },
+                        label = date?.let { formatDay(it, today) },
+                        auto = !dateTouched && parsed?.dueDate != null,
+                        onClick = { dateMenu = true },
+                    )
+                    DropdownMenu(expanded = dateMenu, onDismissRequest = { dateMenu = false }) {
+                        DropdownMenuItem(text = { Text("Today") }, onClick = { dateTouched = true; pickedDate = today; dateMenu = false })
+                        DropdownMenuItem(text = { Text("Tomorrow") }, onClick = { dateTouched = true; pickedDate = today.plusDays(1); dateMenu = false })
+                        DropdownMenuItem(text = { Text("Pick a date") }, onClick = { dateMenu = false; pickDate = true })
+                        DropdownMenuItem(text = { Text("No date") }, onClick = {
+                            dateTouched = true; pickedDate = null; timeTouched = true; pickedMinute = null; dateMenu = false
+                        })
+                    }
+                }
+                PickChip(
+                    icon = { Icon(TickIcons.Clock, contentDescription = "Time", Modifier.size(18.dp)) },
+                    label = if (date != null) minute?.let { formatMinute(it) } else null,
+                    auto = !timeTouched && parsed?.dueMinute != null,
+                    onClick = { pickTime = true },
                 )
-                FilterChip(date == null, { date = null; remind = false }, { Text("No date") }, colors = chipColors())
-            }
-            if (date != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (minute == null) {
-                        FilterChip(false, { pickTime = true }, { Text("Add a time") }, leadingIcon = { Icon(TickIcons.Clock, null, Modifier.size(18.dp)) }, colors = chipColors())
-                    } else {
-                        InputChip(
-                            selected = true,
-                            onClick = { pickTime = true },
-                            label = { Text(formatMinute(minute!!)) },
-                            leadingIcon = { Icon(TickIcons.Clock, null, Modifier.size(18.dp)) },
-                            trailingIcon = { Icon(Icons.Filled.Close, "Remove time", Modifier.size(18.dp).clickable { minute = null }) },
+                if (lists.isNotEmpty()) {
+                    Box {
+                        val l = lists.firstOrNull { it.id == listId }
+                        PickChip(
+                            icon = {
+                                if (l != null) ListDot(l.color, size = 10.dp)
+                                else Icon(TickIcons.ListIcon, contentDescription = "List", Modifier.size(18.dp))
+                            },
+                            label = l?.name,
+                            auto = !listTouched && parsedListId != null,
+                            onClick = { listMenu = true },
                         )
+                        DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
+                            DropdownMenuItem(text = { Text("No list") }, onClick = { listTouched = true; pickedList = null; listMenu = false })
+                            lists.forEach { item ->
+                                DropdownMenuItem(
+                                    text = { Text(item.name) },
+                                    leadingIcon = { ListDot(item.color, size = 10.dp) },
+                                    onClick = { listTouched = true; pickedList = item.id; listMenu = false },
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            if (lists.isNotEmpty()) {
-                Label("List")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(listId == null, { listId = null }, { Text("None") }, colors = chipColors())
-                    lists.forEach { l ->
-                        FilterChip(listId == l.id, { listId = l.id }, { Text(l.name) }, leadingIcon = { ListDot(l.color, size = 10.dp) }, colors = chipColors())
-                    }
+                Spacer(Modifier.weight(1f))
+                val ready = text.isNotBlank()
+                val sendScale by animateFloatAsState(if (ready) 1f else 0.85f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "send")
+                FilledIconButton(onClick = { submit() }, enabled = ready, modifier = Modifier.size(48.dp).scale(sendScale)) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Add task")
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Remind me", style = MaterialTheme.typography.titleMedium)
+            AnimatedVisibility(
+                visible = text.isNotBlank() && (remind || title != text.trim()),
+                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Filled.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                    val at = formatMinute(minute ?: (9 * 60))
+                    val day = date?.let { d -> if (d == today || d == today.plusDays(1)) formatDay(d, today).lowercase() else "on " + formatDay(d, today) }
                     Text(
-                        when {
-                            date == null -> "Pick a day first"
-                            minute == null -> "At 9:00 AM that day"
-                            else -> "At ${formatMinute(minute!!)}"
-                        },
+                        if (remind && day != null) "Saves \"$title\", reminds you $day at $at"
+                        else "Saves \"$title\"",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = remind && date != null, onCheckedChange = { remind = it }, enabled = date != null)
             }
-            Button(
-                onClick = { submit() },
-                enabled = title.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) { Text("Add task", style = MaterialTheme.typography.titleMedium) }
         }
     }
 
-    if (pickDate) DateDialog(date ?: today, onDismiss = { pickDate = false }) { date = it; pickDate = false }
-    if (pickTime) TimeDialog(minute ?: (9 * 60), onDismiss = { pickTime = false }) { minute = it; pickTime = false }
+    if (pickDate) DateDialog(date ?: today, onDismiss = { pickDate = false }) { dateTouched = true; pickedDate = it; pickDate = false }
+    if (pickTime) TimeDialog(minute ?: (9 * 60), onDismiss = { pickTime = false }) {
+        timeTouched = true; pickedMinute = it; pickTime = false
+        if (date == null) { dateTouched = true; pickedDate = today }
+    }
+}
+
+/** An icon under the New task box. It grows a label once it has a value, and is tinted when the words set it. */
+@Composable
+private fun PickChip(icon: @Composable () -> Unit, label: String?, auto: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        when {
+            auto -> MaterialTheme.colorScheme.primaryContainer
+            label != null -> MaterialTheme.colorScheme.secondaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        tween(250),
+        label = "pickBg",
+    )
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = bg, modifier = Modifier.height(40.dp).animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
+        Row(Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            icon()
+            if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
 }
 
 @Composable
@@ -243,10 +327,26 @@ fun TimeDialog(initialMinute: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit)
 
 /** Pick the app colour. The whole app eases into the new colour. */
 @Composable
-fun ColourSheet(settings: AppSettings, onDismiss: () -> Unit, onPick: (AppColor) -> Unit, onWallpaper: (Boolean) -> Unit) {
+fun ColourSheet(
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+    onPick: (AppColor) -> Unit,
+    onWallpaper: (Boolean) -> Unit,
+    onThemeMode: (ThemeMode) -> Unit,
+) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            SheetTitle("Theme")
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { i, mode ->
+                    SegmentedButton(
+                        selected = settings.themeMode == mode,
+                        onClick = { onThemeMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = ThemeMode.entries.size),
+                    ) { Text(mode.label) }
+                }
+            }
             SheetTitle("App colour")
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),

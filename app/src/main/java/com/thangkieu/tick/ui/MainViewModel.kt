@@ -9,6 +9,7 @@ import com.thangkieu.tick.ai.RambleParser
 import com.thangkieu.tick.ai.Suggestion
 import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
+import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.TickRepository
@@ -70,6 +71,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setColor(c: AppColor) = viewModelScope.launch { repo.setColor(c) }
 
     fun setMatchWallpaper(on: Boolean) = viewModelScope.launch { repo.setMatchWallpaper(on) }
+
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { repo.setThemeMode(mode) }
 
     fun checkAi() = viewModelScope.launch {
         if (_aiStatus.value == AiStatus.Checking || _aiStatus.value == AiStatus.Downloading) {

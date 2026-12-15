@@ -1,5 +1,11 @@
 package com.thangkieu.tick.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -108,6 +114,8 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, onClose: () -> Unit
     var usedAi by remember { mutableStateOf(false) }
     val found = remember { mutableStateListOf<Kept>() }
     var speechNote by remember { mutableStateOf<String?>(null) }
+    var waitingFinal by remember { mutableStateOf(false) }
+    var pressedAt by remember { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) { vm.checkAi() }
 
@@ -117,17 +125,7 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, onClose: () -> Unit
     speech.onProblem = { speechNote = it }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) speech.start(text) else speechNote = "Allow the microphone in settings to talk. You can still type."
-    }
-
-    fun toggleMic() {
-        speechNote = null
-        if (speech.listening) { speech.stop(); return }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            speech.start(text)
-        } else {
-            permission.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        speechNote = if (granted) "Ready. Hold the button while you talk." else "Allow the microphone in settings to talk. You can still type."
     }
 
     fun makeTasks() {
@@ -144,6 +142,38 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, onClose: () -> Unit
             found.addAll(items.map { Kept(it) })
             stage = Stage.Review
         }
+    }
+
+    fun finishHold() {
+        if (!waitingFinal) return
+        waitingFinal = false
+        if (text.isNotBlank()) makeTasks() else speechNote = "I didn't catch anything. Hold the button while you talk."
+    }
+    speech.onFinal = { finishHold() }
+
+    /** Press and hold to talk. Returns false if the microphone isn't allowed yet. */
+    fun holdStart(): Boolean {
+        speechNote = null
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permission.launch(Manifest.permission.RECORD_AUDIO)
+            return false
+        }
+        pressedAt = System.currentTimeMillis()
+        speech.start(text)
+        return true
+    }
+
+    /** Let go: wait a moment for the last words, then turn them into tasks. */
+    fun holdEnd() {
+        if (!speech.listening) return
+        if (System.currentTimeMillis() - pressedAt < 400) {
+            speech.release()
+            speechNote = "Hold the button while you talk, then let go."
+            return
+        }
+        waitingFinal = true
+        speech.stop()
+        scope.launch { delay(2000); finishHold() }
     }
 
     fun addKept() {
@@ -191,7 +221,9 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, onClose: () -> Unit
                         aiStatus = aiStatus,
                         aiBytes = aiBytes,
                         note = speechNote,
-                        onMic = ::toggleMic,
+                        waiting = waitingFinal,
+                        onHoldStart = ::holdStart,
+                        onHoldEnd = ::holdEnd,
                         onDownload = { vm.downloadAi() },
                         onMake = ::makeTasks,
                     )
@@ -234,14 +266,16 @@ private fun InputStage(
     aiStatus: AiStatus,
     aiBytes: Long,
     note: String?,
-    onMic: () -> Unit,
+    waiting: Boolean,
+    onHoldStart: () -> Boolean,
+    onHoldEnd: () -> Unit,
     onDownload: () -> Unit,
     onMake: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Ramble", style = MaterialTheme.typography.displaySmall)
         Text(
-            "Say or type everything on your mind. I'll pull out the tasks.",
+            "Hold the button and say everything on your mind. Let go and I'll pull out the tasks.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -256,16 +290,29 @@ private fun InputStage(
         )
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            MicButton(listening, level, onMic)
+            MicButton(listening, level, onHoldStart, onHoldEnd)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (listening) "Listening..." else "Tap to talk", style = MaterialTheme.typography.titleMedium)
-                Text(if (listening) "Tap again when you're done" else "Or just type", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when {
+                        waiting -> "Getting your last words..."
+                        listening -> "Listening..."
+                        else -> "Hold to talk"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    if (listening) "Let go when you're done" else "Or type, then Make tasks",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Button(onClick = onMake, enabled = text.isNotBlank(), shape = RoundedCornerShape(16.dp), modifier = Modifier.height(52.dp)) {
-                Icon(TickIcons.Sparkle, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Make tasks")
+            if (!listening && !waiting) {
+                TextButton(onClick = onMake, enabled = text.isNotBlank()) {
+                    Icon(TickIcons.Sparkle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Make tasks")
+                }
             }
         }
     }
@@ -291,29 +338,45 @@ private fun AiCard(status: AiStatus, bytes: Long, onDownload: () -> Unit) {
 }
 
 @Composable
-private fun MicButton(listening: Boolean, level: Float, onClick: () -> Unit) {
+private fun MicButton(listening: Boolean, level: Float, onHoldStart: () -> Boolean, onHoldEnd: () -> Unit) {
     val pulse = rememberInfiniteTransition(label = "pulse")
     val p by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), label = "pulseProgress")
-    val voice by animateFloatAsState(if (listening) 1f + level * 0.15f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "voice")
+    // Grows while held, and breathes with your voice.
+    val held by animateFloatAsState(if (listening) 1.12f + level * 0.15f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "held")
     val primary = MaterialTheme.colorScheme.primary
-    Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+    val container by animateColorAsState(
+        if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, tween(200), label = "micColor",
+    )
+    val onContainer = if (listening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
+    val start by rememberUpdatedState(onHoldStart)
+    val end by rememberUpdatedState(onHoldEnd)
+    Box(Modifier.size(84.dp), contentAlignment = Alignment.Center) {
         if (listening) {
-            Canvas(Modifier.size(72.dp)) {
+            Canvas(Modifier.size(84.dp)) {
                 for (i in 0..1) {
                     val t = (p + i * 0.5f) % 1f
-                    drawCircle(primary.copy(alpha = (1f - t) * 0.35f), radius = size.minDimension / 2 * (0.75f + t * 0.5f))
+                    drawCircle(primary.copy(alpha = (1f - t) * 0.35f), radius = size.minDimension / 2 * (0.7f + t * 0.3f))
                 }
             }
         }
-        FilledIconButton(
-            onClick = onClick,
-            modifier = Modifier.size(60.dp).scale(voice),
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            ),
+        Box(
+            Modifier
+                .size(64.dp)
+                .scale(held)
+                .clip(CircleShape)
+                .background(container)
+                .semantics { contentDescription = "Hold to talk" }
+                .pointerInput(Unit) {
+                    detectTapGestures(onPress = {
+                        if (start()) {
+                            tryAwaitRelease()
+                            end()
+                        }
+                    })
+                },
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(if (listening) TickIcons.Stop else TickIcons.Mic, contentDescription = if (listening) "Stop listening" else "Start talking")
+            Icon(TickIcons.Mic, contentDescription = null, tint = onContainer)
         }
     }
 }
@@ -388,7 +451,7 @@ private fun ReviewStage(found: List<Kept>, usedAi: Boolean, lists: List<ListEnti
             Button(onClick = onAdd, enabled = count > 0, modifier = Modifier.weight(1.4f).height(56.dp), shape = RoundedCornerShape(18.dp)) {
                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(if (count == 1) "Add 1 task" else "Add $count tasks")
+                Text(if (count == 1) "OK, add 1 task" else "OK, add $count tasks")
             }
         }
     }
@@ -430,6 +493,8 @@ private class Speech(private val context: Context) {
         private set
     var onText: (String) -> Unit = {}
     var onProblem: (String) -> Unit = {}
+    /** Called once the last words are in after [stop]. */
+    var onFinal: () -> Unit = {}
 
     private var recognizer: SpeechRecognizer? = null
     private var base = ""
@@ -459,7 +524,7 @@ private class Speech(private val context: Context) {
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() { level = 0f }
         override fun onError(error: Int) {
-            if (!listening) return
+            if (!listening) { onFinal(); return }
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenAgain()
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { stop(); onProblem("Allow the microphone in settings to talk.") }
@@ -472,7 +537,7 @@ private class Speech(private val context: Context) {
             val best = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             base = join(base, best)
             onText(base)
-            if (listening) listenAgain()
+            if (listening) listenAgain() else onFinal()
         }
         override fun onPartialResults(partialResults: Bundle?) {
             val part = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()

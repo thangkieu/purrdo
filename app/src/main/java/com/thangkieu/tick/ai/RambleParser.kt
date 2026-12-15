@@ -56,6 +56,10 @@ object RambleParser {
     fun parse(text: String, today: LocalDate, listNames: List<String>): List<Suggestion> =
         splitClauses(text).mapNotNull { clause(it, today, listNames) }.take(12)
 
+    /** Reads one task typed in the New task box: its title, and any day, time or list in the words. */
+    fun parseOne(text: String, today: LocalDate, listNames: List<String>): Suggestion? =
+        if (text.isBlank()) null else clause(text, today, listNames)
+
     fun splitClauses(text: String): List<String> {
         val verbAlt = verbs.joinToString("|")
         val parts = text

@@ -83,6 +83,11 @@ class TickRepository private constructor(private val context: Context) {
         changed()
     }
 
+    suspend fun setThemeMode(mode: ThemeMode) {
+        settingsStore.setThemeMode(mode)
+        changed()
+    }
+
     private suspend fun changed() {
         WidgetUpdater.refresh(context)
     }

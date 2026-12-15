@@ -105,6 +105,12 @@ private val TickTypography = Typography().let { t ->
 private fun ColorScheme.animated(): ColorScheme {
     return copy(
         primary = a(primary),
+        onBackground = a(onBackground),
+        onSurface = a(onSurface),
+        onSurfaceVariant = a(onSurfaceVariant),
+        outline = a(outline),
+        error = a(error),
+        errorContainer = a(errorContainer),
         onPrimary = a(onPrimary),
         primaryContainer = a(primaryContainer),
         onPrimaryContainer = a(onPrimaryContainer),
@@ -129,7 +135,7 @@ private fun a(c: Color): Color = animateColorAsState(c, tween(420), label = "sch
 
 @Composable
 fun TickTheme(settings: AppSettings, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = settings.isDark(isSystemInDarkTheme())
     val context = LocalContext.current
     val scheme = if (settings.matchWallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

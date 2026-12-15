@@ -27,14 +27,36 @@ enum class AppColor(val label: String, val seed: Int) {
     }
 }
 
-data class AppSettings(val color: AppColor = AppColor.Ocean, val matchWallpaper: Boolean = false)
+/** Light, dark, or follow the phone. */
+enum class ThemeMode(val label: String) {
+    System("System"),
+    Light("Light"),
+    Dark("Dark");
+
+    companion object {
+        fun from(name: String?): ThemeMode = entries.firstOrNull { it.name == name } ?: System
+    }
+}
+
+data class AppSettings(
+    val color: AppColor = AppColor.Ocean,
+    val matchWallpaper: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.System,
+) {
+    fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+}
 
 class SettingsStore(private val context: Context) {
     private val colorKey = stringPreferencesKey("color")
     private val wallpaperKey = booleanPreferencesKey("match_wallpaper")
+    private val themeKey = stringPreferencesKey("theme_mode")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
-        AppSettings(AppColor.from(it[colorKey]), it[wallpaperKey] ?: false)
+        AppSettings(AppColor.from(it[colorKey]), it[wallpaperKey] ?: false, ThemeMode.from(it[themeKey]))
     }
 
     suspend fun current(): AppSettings = settings.first()
@@ -45,5 +67,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setMatchWallpaper(on: Boolean) {
         context.settingsStore.edit { it[wallpaperKey] = on }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.settingsStore.edit { it[themeKey] = mode.name }
     }
 }
