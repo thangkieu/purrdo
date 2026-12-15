@@ -55,6 +55,18 @@ enum class Backdrop(val label: String) {
     }
 }
 
+/** Something that drifts down behind your tasks. */
+enum class FallingEffect(val label: String) {
+    Off("Off"),
+    Snow("Snow"),
+    Leaves("Leaves"),
+    Blossoms("Blossoms");
+
+    companion object {
+        fun from(name: String?): FallingEffect = entries.firstOrNull { it.name == name } ?: Off
+    }
+}
+
 data class AppSettings(
     val color: AppColor = AppColor.Ocean,
     val matchWallpaper: Boolean = false,
@@ -71,6 +83,7 @@ data class AppSettings(
     val photoY: Float = 0f,
     /** Changes each time a new photo is saved, so the app loads the new file. */
     val photoStamp: Long = 0L,
+    val falling: FallingEffect = FallingEffect.Off,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -91,6 +104,7 @@ class SettingsStore(private val context: Context) {
     private val photoXKey = floatPreferencesKey("photo_x")
     private val photoYKey = floatPreferencesKey("photo_y")
     private val photoStampKey = longPreferencesKey("photo_stamp")
+    private val fallingKey = stringPreferencesKey("falling_effect")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
         AppSettings(
@@ -105,6 +119,7 @@ class SettingsStore(private val context: Context) {
             photoX = it[photoXKey] ?: 0f,
             photoY = it[photoYKey] ?: 0f,
             photoStamp = it[photoStampKey] ?: 0L,
+            falling = FallingEffect.from(it[fallingKey]),
         )
     }
 
@@ -132,6 +147,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setDim(dim: Float) {
         context.settingsStore.edit { it[dimKey] = dim.coerceIn(0f, 0.7f) }
+    }
+
+    suspend fun setFalling(effect: FallingEffect) {
+        context.settingsStore.edit { it[fallingKey] = effect.name }
     }
 
     suspend fun setBlur(on: Boolean) {

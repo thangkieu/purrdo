@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.thangkieu.tick.data.Backdrop
+import com.thangkieu.tick.data.FallingEffect
 import com.thangkieu.tick.ai.RambleParser
 import android.os.Build
 import androidx.compose.animation.core.Spring
@@ -356,6 +357,7 @@ fun ColourSheet(
     onBackdrop: (Backdrop) -> Unit = {},
     onDim: (Float) -> Unit = {},
     onBlur: (Boolean) -> Unit = {},
+    onFalling: (FallingEffect) -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onAdjustPhoto: () -> Unit = {},
 ) {
@@ -448,6 +450,48 @@ fun ColourSheet(
                     if (canBlur && settings.backdrop == Backdrop.Photo) BlurControl(settings.blur, onBlur)
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SheetTitle("Falling effect")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FallingEffect.entries.forEach { e ->
+                    val on = settings.falling == e
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .border(
+                                    if (on) 2.dp else 1.dp,
+                                    if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .clickable { onFalling(e) }
+                                .semantics { selected = on },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            FallingIcon(
+                                e,
+                                tint = if (e == FallingEffect.Off) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Text(
+                            e.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+            Text(
+                "Falls gently behind your tasks. Uses a little more battery.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Tasks")
             Row(verticalAlignment = Alignment.CenterVertically) {

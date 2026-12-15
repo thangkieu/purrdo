@@ -10,6 +10,7 @@ import com.thangkieu.tick.ai.Suggestion
 import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.Backdrop
+import com.thangkieu.tick.data.FallingEffect
 import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
@@ -80,6 +81,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setBackdrop(b: Backdrop) = viewModelScope.launch { repo.settingsStore.setBackdrop(b) }
 
     fun setDim(dim: Float) = viewModelScope.launch { repo.settingsStore.setDim(dim) }
+
+    fun setFalling(effect: FallingEffect) = viewModelScope.launch { repo.settingsStore.setFalling(effect) }
 
     fun setBlur(on: Boolean) = viewModelScope.launch { repo.settingsStore.setBlur(on) }
 

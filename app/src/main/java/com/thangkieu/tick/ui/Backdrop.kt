@@ -39,6 +39,9 @@ import kotlin.random.Random
 /** True when something is drawn behind the task list, so cards and chips turn see-through. */
 val LocalHasBackdrop = compositionLocalOf { false }
 
+/** True when something is drawn behind the screens (a background or a falling effect), so the list lets it show. */
+val LocalSeeThrough = compositionLocalOf { false }
+
 /** Blur needs Android 12 or newer. */
 val canBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 

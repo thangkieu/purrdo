@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.Backdrop
+import com.thangkieu.tick.data.FallingEffect
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -210,12 +211,14 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
         else -> true
     }
 
+    val falling = s.falling != FallingEffect.Off
     TickTheme(s) {
-      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop) {
+      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling)) {
         Box(Modifier.fillMaxSize()) {
-            if (hasBackdrop) {
+            if (hasBackdrop || falling) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    BackdropLayer(s, dark, savedPhoto)
+                    if (hasBackdrop) BackdropLayer(s, dark, savedPhoto)
+                    FallingLayer(s.falling, dark)
                 }
             }
             SharedTransitionLayout {
@@ -355,6 +358,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                 onBackdrop = vm::setBackdrop,
                 onDim = vm::setDim,
                 onBlur = vm::setBlur,
+                onFalling = vm::setFalling,
                 onPickPhoto = ::choosePhoto,
                 onAdjustPhoto = { colours = false; adjustingNew = false; adjusting = true },
             )

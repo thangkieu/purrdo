@@ -173,7 +173,7 @@ fun TaskListScreen(
     LaunchedEffect(Unit) { delay(700); firstOpen = false }
 
     Scaffold(
-        containerColor = if (LocalHasBackdrop.current) Color.Transparent else MaterialTheme.colorScheme.background,
+        containerColor = if (LocalSeeThrough.current) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
