@@ -101,7 +101,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     speech.onProblem = { finishing = false; note(it) }
 
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        note(if (granted) "Ready. Hold the mic while you talk." else "Allow the microphone in Settings to talk to Tick.")
+        note(if (granted) "Ready. Hold the mic while you talk." else "Allow the microphone in Settings to talk to Purrdo.")
     }
 
     fun holdStart(): Boolean {
