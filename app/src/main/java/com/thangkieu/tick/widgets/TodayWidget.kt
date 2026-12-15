@@ -162,7 +162,10 @@ private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<L
                         )
                         Text(
                             text = WidgetData.timeText(t, today),
-                            style = TextStyle(fontSize = 13.sp, color = GlanceTheme.colors.onSurfaceVariant),
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                color = if (WidgetData.overdue(t, today)) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant,
+                            ),
                         )
                     }
                 }

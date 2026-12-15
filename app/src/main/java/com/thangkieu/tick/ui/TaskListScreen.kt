@@ -42,6 +42,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -125,6 +131,7 @@ fun TaskListScreen(
     onOpen: (TaskEntity) -> Unit,
     onNewTask: () -> Unit,
     onNewList: () -> Unit,
+    onDeleteList: (Long) -> Unit,
     onColours: () -> Unit,
     micListening: Boolean,
     micLevel: Float,
@@ -135,6 +142,29 @@ fun TaskListScreen(
     val (open, done) = remember(tasks, filter, today) { visibleTasks(tasks, filter, today) }
     val listsById = remember(lists) { lists.associateBy { it.id } }
     var doneOpen by rememberSaveable { mutableStateOf(true) }
+    var confirmDelete by remember { mutableStateOf<ListEntity?>(null) }
+    confirmDelete?.let { l ->
+        val count = tasks.count { it.listId == l.id }
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Delete the ${l.name} list?") },
+            text = {
+                Text(
+                    when (count) {
+                        0 -> "The list is empty."
+                        1 -> "Its 1 task stays, with no list."
+                        else -> "Its $count tasks stay, with no list."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = null; onDeleteList(l.id) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } },
+        )
+    }
     // Rows rise in one after another on first open only.
     var firstOpen by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(700); firstOpen = false }
@@ -157,7 +187,7 @@ fun TaskListScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            Header(filter, lists, open.size, done.size, onColours)
+            Header(filter, lists, open.size, done.size, onColours, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
             FilterRow(filter, lists, tasks, today, onFilter, onNewList)
             Spacer(Modifier.height(4.dp))
             LazyColumn(
@@ -221,7 +251,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.taskItems(
 }
 
 @Composable
-private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, doneCount: Int, onColours: () -> Unit) {
+private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, doneCount: Int, onColours: () -> Unit, onDeleteList: (Long) -> Unit) {
     val title = when (filter) {
         Filter.Today -> "Today"
         Filter.Upcoming -> "Upcoming"
@@ -260,6 +290,21 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (filter is Filter.InList) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.padding(start = 4.dp)) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "List options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onDeleteList(filter.id) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -426,7 +471,11 @@ fun TaskRow(
     modifier: Modifier = Modifier,
 ) {
     val due = dueLabel(task, today)
-    val overdue = !task.done && task.dueDate != null && task.dueDate < today.toEpochDay()
+    val overdue = isOverdue(task, today, rememberNowMinute())
+    val dueColor by animateColorAsState(
+        if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        tween(400), label = "dueColor",
+    )
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(20.dp),
@@ -458,7 +507,8 @@ fun TaskRow(
                             Text(
                                 due,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = dueColor,
+                                fontWeight = if (overdue) FontWeight.Medium else null,
                                 maxLines = 1,
                             )
                         }

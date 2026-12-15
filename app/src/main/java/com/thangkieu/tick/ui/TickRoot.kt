@@ -167,6 +167,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                             onOpen = { openId = it.id },
                             onNewTask = { newTask = true },
                             onNewList = { newList = true },
+                            onDeleteList = { id -> vm.deleteList(id) },
                             onColours = { colours = true },
                             micListening = speech.listening,
                             micLevel = speech.level,

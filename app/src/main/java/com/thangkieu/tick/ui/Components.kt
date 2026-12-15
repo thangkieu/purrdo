@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -210,6 +211,28 @@ fun formatDay(day: LocalDate, today: LocalDate): String = when (day) {
 }
 
 /** "Today, 6:00 PM", "Fri 19 Dec", "Overdue · Mon 14 Dec" and so on. */
+/** True when an open task's day has passed, or it is due today at a time that has passed. */
+fun isOverdue(t: TaskEntity, today: LocalDate, nowMinute: Int): Boolean {
+    if (t.done) return false
+    val day = t.dueDate ?: return false
+    val todayNum = today.toEpochDay()
+    if (day < todayNum) return true
+    val m = t.dueMinute
+    return day == todayNum && m != null && m < nowMinute
+}
+
+/** Minutes after midnight, refreshed every 20 seconds so overdue times turn red on their own. */
+@Composable
+fun rememberNowMinute(): Int {
+    val now by produceState(java.time.LocalTime.now().let { it.hour * 60 + it.minute }) {
+        while (true) {
+            kotlinx.coroutines.delay(20_000)
+            value = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        }
+    }
+    return now
+}
+
 fun dueLabel(t: TaskEntity, today: LocalDate): String? {
     val dayNum = t.dueDate
     val day = dayNum?.let { LocalDate.ofEpochDay(it) }

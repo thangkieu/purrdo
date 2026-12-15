@@ -69,6 +69,15 @@ object WidgetData {
         is WidgetFilter.InList -> lists.firstOrNull { it.id == filter.id }?.name ?: "Today"
     }
 
+    fun overdue(t: TaskEntity, today: LocalDate): Boolean {
+        val day = t.dueDate ?: return false
+        if (t.done) return false
+        if (day < today.toEpochDay()) return true
+        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        val m = t.dueMinute
+        return day == today.toEpochDay() && m != null && m < now
+    }
+
     fun timeText(t: TaskEntity, today: LocalDate): String {
         val day = t.dueDate
         val m = t.dueMinute
