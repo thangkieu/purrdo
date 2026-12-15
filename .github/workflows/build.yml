@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -74,3 +77,23 @@ jobs:
             logcat.txt
             monkey.txt
             screen.png
+
+  release:
+    # Puts the newest APK that passed the emulator check on the Releases page, as tick.apk.
+    needs: smoke
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tick-apk
+      - name: Publish latest APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mv app-debug.apk tick.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest tick.apk --title "Tick (build ${{ github.run_number }})" \
+            --notes "Newest build from main. Download tick.apk on your phone and open it to install or update." \
+            --target "${{ github.sha }}"

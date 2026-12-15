@@ -12,8 +12,8 @@ Built with Kotlin, Jetpack Compose, Room, DataStore, Glance and ML Kit GenAI.
 
 ## Install on your phone
 
-1. Open the latest run under **Actions** in this repository and download **tick-apk**. Unzip it to get `app-debug.apk`.
-2. Copy the APK to your phone (or download it there) and open it.
+1. On your phone, open this repository's **Releases** page (signed in to GitHub) and download **tick.apk** from the newest release, called latest.
+2. Open the downloaded file.
 3. Android asks whether to allow installing apps from that source. Allow it for the app you opened the file with, then tap **Install**.
 4. Open Tick and allow notifications so reminders can show.
 
