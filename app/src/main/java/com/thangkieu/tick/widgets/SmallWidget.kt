@@ -84,7 +84,7 @@ private fun SmallContent(tasks: List<TaskEntity>, ringColor: Int, trackColor: In
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(28.dp)
             .padding(14.dp)
-            .clickable(actionStartActivity<MainActivity>()),
+            .clickable(actionStartActivity(openAppIntent(context))),
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Box(modifier = GlanceModifier.size(72.dp), contentAlignment = Alignment.Center) {

@@ -62,6 +62,12 @@ fun newTaskIntent(context: Context): Intent =
         .setData(Uri.parse("tick://new"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
+fun openAppIntent(context: Context): Intent =
+    Intent(context, MainActivity::class.java)
+        .setAction(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
 fun openTaskIntent(context: Context, id: Long): Intent =
     Intent(context, MainActivity::class.java)
         .setAction(MainActivity.ACTION_OPEN_TASK)
@@ -108,7 +114,7 @@ private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<L
                 text = WidgetData.title(filter, lists),
                 style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
                 maxLines = 1,
-                modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
+                modifier = GlanceModifier.clickable(actionStartActivity(openAppIntent(context))),
             )
             Spacer(GlanceModifier.width(8.dp))
             Text(
