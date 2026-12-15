@@ -297,7 +297,12 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                     IconButton(onClick = { menu = true }, modifier = Modifier.padding(start = 4.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "List options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                        shape = RoundedCornerShape(20.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    ) {
                         DropdownMenuItem(
                             text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
