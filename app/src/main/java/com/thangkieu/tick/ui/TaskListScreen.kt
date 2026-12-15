@@ -604,7 +604,7 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
     }
     Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
         Column(card.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            YarnCat(Modifier.size(176.dp))
+            CosyCat(Modifier.size(184.dp))
             Spacer(Modifier.height(8.dp))
             Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
