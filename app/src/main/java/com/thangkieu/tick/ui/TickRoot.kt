@@ -214,7 +214,8 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     val falling = s.falling != FallingEffect.Off
     TickTheme(s) {
       val headerInk = rememberHeaderInk(s, dark, savedPhoto)
-      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk) {
+      val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark) } else null
+      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind) {
         Box(Modifier.fillMaxSize()) {
             if (hasBackdrop || falling) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

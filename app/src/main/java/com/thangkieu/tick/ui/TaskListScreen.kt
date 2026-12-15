@@ -591,13 +591,14 @@ private fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit, mod
 @Composable
 private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modifier) {
     val over = LocalSeeThrough.current
-    val card = if (over) {
+    val behind = LocalPhotoBehind.current
+    val card = if (over && behind == null) {
         Modifier
             .shadow(8.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
             .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f))
-            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp)
-    } else Modifier.padding(horizontal = 24.dp)
+    } else Modifier
+    val inner = if (over) Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp) else Modifier.padding(horizontal = 24.dp)
     val allDone = doneCount > 0
     val title = when {
         allDone && filter == Filter.Today -> "All done for today"
@@ -613,13 +614,22 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
         filter == Filter.Upcoming -> "Nothing planned ahead. Tap New task, or hold the mic and talk."
         else -> "Tap New task, or hold the mic and talk."
     }
-    Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
-        Column(Modifier.fillMaxWidth().then(card), horizontalAlignment = Alignment.CenterHorizontally) {
-            PlayCat(Modifier.fillMaxWidth().aspectRatio(840f / 649f))
+    // On the see-through card the words get a soft glow so they read on any photo.
+    val glow = behind?.let { Shadow(if (it.dark) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.85f), Offset.Zero, 12f) }
+    val words: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().then(inner), horizontalAlignment = Alignment.CenterHorizontally) {
+            PlayCat(Modifier.width(190.dp).aspectRatio(840f / 649f))
             Spacer(Modifier.height(8.dp))
-            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(shadow = glow), color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(line, style = MaterialTheme.typography.bodyMedium.copy(shadow = glow), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+    Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
+        if (behind != null) {
+            GlassCard(behind, Modifier.fillMaxWidth()) { words() }
+        } else {
+            Box(Modifier.fillMaxWidth().then(card)) { words() }
         }
     }
 }
