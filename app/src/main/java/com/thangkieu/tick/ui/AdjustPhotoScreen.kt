@@ -114,7 +114,7 @@ fun AdjustPhotoScreen(
                 Modifier.padding(horizontal = 20.dp).padding(top = 18.dp, bottom = 20.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                DimControl(dim) { dim = it }
+                DimControl(dim, onChange = { dim = it })
                 if (canBlur) {
                     BlurControl(blur) { blur = it }
                 }
