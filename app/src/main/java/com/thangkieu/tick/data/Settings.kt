@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -38,12 +40,37 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+/** What sits behind the task list: nothing, one of Purrdo's own drawings, or your photo. */
+enum class Backdrop(val label: String) {
+    None("None"),
+    Dawn("Dawn"),
+    Waves("Waves"),
+    Paper("Paper"),
+    Night("Night"),
+    Photo("Photo");
+
+    companion object {
+        fun from(name: String?): Backdrop = entries.firstOrNull { it.name == name } ?: None
+        val builtIn = listOf(Dawn, Waves, Paper, Night)
+    }
+}
+
 data class AppSettings(
     val color: AppColor = AppColor.Ocean,
     val matchWallpaper: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
     /** Ask "Delete this task?" before a task is removed. */
     val confirmDelete: Boolean = true,
+    val backdrop: Backdrop = Backdrop.None,
+    /** How much the background is washed out, 0 to 0.7. */
+    val dim: Float = 0.3f,
+    val blur: Boolean = false,
+    /** Your photo's zoom (1 = fill the screen) and how far it is moved, as parts of the screen size. */
+    val photoScale: Float = 1f,
+    val photoX: Float = 0f,
+    val photoY: Float = 0f,
+    /** Changes each time a new photo is saved, so the app loads the new file. */
+    val photoStamp: Long = 0L,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -57,9 +84,28 @@ class SettingsStore(private val context: Context) {
     private val wallpaperKey = booleanPreferencesKey("match_wallpaper")
     private val themeKey = stringPreferencesKey("theme_mode")
     private val confirmDeleteKey = booleanPreferencesKey("confirm_delete")
+    private val backdropKey = stringPreferencesKey("backdrop")
+    private val dimKey = floatPreferencesKey("backdrop_dim")
+    private val blurKey = booleanPreferencesKey("backdrop_blur")
+    private val photoScaleKey = floatPreferencesKey("photo_scale")
+    private val photoXKey = floatPreferencesKey("photo_x")
+    private val photoYKey = floatPreferencesKey("photo_y")
+    private val photoStampKey = longPreferencesKey("photo_stamp")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
-        AppSettings(AppColor.from(it[colorKey]), it[wallpaperKey] ?: false, ThemeMode.from(it[themeKey]), it[confirmDeleteKey] ?: true)
+        AppSettings(
+            color = AppColor.from(it[colorKey]),
+            matchWallpaper = it[wallpaperKey] ?: false,
+            themeMode = ThemeMode.from(it[themeKey]),
+            confirmDelete = it[confirmDeleteKey] ?: true,
+            backdrop = Backdrop.from(it[backdropKey]),
+            dim = it[dimKey] ?: 0.3f,
+            blur = it[blurKey] ?: false,
+            photoScale = it[photoScaleKey] ?: 1f,
+            photoX = it[photoXKey] ?: 0f,
+            photoY = it[photoYKey] ?: 0f,
+            photoStamp = it[photoStampKey] ?: 0L,
+        )
     }
 
     suspend fun current(): AppSettings = settings.first()
@@ -78,5 +124,30 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setConfirmDelete(on: Boolean) {
         context.settingsStore.edit { it[confirmDeleteKey] = on }
+    }
+
+    suspend fun setBackdrop(b: Backdrop) {
+        context.settingsStore.edit { it[backdropKey] = b.name }
+    }
+
+    suspend fun setDim(dim: Float) {
+        context.settingsStore.edit { it[dimKey] = dim.coerceIn(0f, 0.7f) }
+    }
+
+    suspend fun setBlur(on: Boolean) {
+        context.settingsStore.edit { it[blurKey] = on }
+    }
+
+    /** Saves the photo's fit and look, and switches the background to it. */
+    suspend fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Boolean, stamp: Long?) {
+        context.settingsStore.edit {
+            it[photoScaleKey] = scale
+            it[photoXKey] = x
+            it[photoYKey] = y
+            it[dimKey] = dim.coerceIn(0f, 0.7f)
+            it[blurKey] = blur
+            if (stamp != null) it[photoStampKey] = stamp
+            it[backdropKey] = Backdrop.Photo.name
+        }
     }
 }

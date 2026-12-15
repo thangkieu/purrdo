@@ -63,6 +63,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -172,7 +173,7 @@ fun TaskListScreen(
     LaunchedEffect(Unit) { delay(700); firstOpen = false }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (LocalHasBackdrop.current) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -328,7 +329,10 @@ private fun FilterRow(
     onFilter: (Filter) -> Unit,
     onNewList: () -> Unit,
 ) {
+    val overBackdrop = LocalHasBackdrop.current
+    val chipBg = if (overBackdrop) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f) else Color.Transparent
     val colors = FilterChipDefaults.filterChipColors(
+        containerColor = chipBg,
         selectedContainerColor = MaterialTheme.colorScheme.primary,
         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
@@ -360,6 +364,7 @@ private fun FilterRow(
                 label = { Text("New list") },
                 leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 shape = RoundedCornerShape(12.dp),
+                colors = AssistChipDefaults.assistChipColors(containerColor = chipBg),
             )
         }
     }
@@ -491,7 +496,7 @@ fun TaskRow(
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalHasBackdrop.current) 0.88f else 1f),
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -537,7 +542,12 @@ fun TaskRow(
 @Composable
 private fun DoneHeader(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val rotation by animateFloatAsState(if (open) 0f else -90f, spring(dampingRatio = 0.7f), label = "chevron")
-    Surface(onClick = onToggle, color = Color.Transparent, shape = RoundedCornerShape(12.dp), modifier = modifier.fillMaxWidth()) {
+    Surface(
+        onClick = onToggle,
+        color = if (LocalHasBackdrop.current) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f) else Color.Transparent,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Done", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
@@ -559,7 +569,10 @@ private fun DoneHeader(count: Int, open: Boolean, onToggle: () -> Unit, modifier
 private fun EmptyState(allDone: Boolean, filter: Filter, modifier: Modifier = Modifier) {
     val breathe = rememberInfiniteTransition(label = "breathe")
     val s by breathe.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breatheScale")
-    Column(modifier.fillMaxWidth().padding(top = 56.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val card = if (LocalHasBackdrop.current) {
+        Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)).padding(vertical = 24.dp)
+    } else Modifier
+    Column(modifier.fillMaxWidth().padding(top = 56.dp, bottom = 24.dp).then(card), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(96.dp).scale(s).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
             contentAlignment = Alignment.Center,

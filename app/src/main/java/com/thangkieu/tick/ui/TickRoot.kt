@@ -51,7 +51,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.data.Backdrop
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -75,6 +82,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     var newTask by rememberSaveable { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var colours by rememberSaveable { mutableStateOf(false) }
+    // Fitting a photo: a newly picked one waits in a side file until you tap Use this background.
+    var adjusting by rememberSaveable { mutableStateOf(false) }
+    var adjustingNew by rememberSaveable { mutableStateOf(false) }
+    var pendingStamp by rememberSaveable { mutableStateOf(0L) }
     // What you said while holding the mic; the review screen shows while this is set.
     var rambleText by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -137,6 +148,25 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
         if (launch != null) onLaunchHandled()
     }
 
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            if (BackdropPhoto.importPending(context, uri)) {
+                pendingStamp = System.currentTimeMillis()
+                colours = false
+                adjustingNew = true
+                adjusting = true
+            } else {
+                note("Purrdo couldn't open that photo. Try another one.")
+            }
+        }
+    }
+    fun choosePhoto() = pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+
+    val savedPhoto by rememberBackdropPhoto(settings?.photoStamp ?: 0L)
+    val pendingPhoto by produceState<ImageBitmap?>(null, pendingStamp, adjustingNew) {
+        value = if (adjustingNew && pendingStamp != 0L) BackdropPhoto.load(BackdropPhoto.pendingFile(context)) else null
+    }
+
     val s = settings ?: return
     val all = tasks ?: return
 
@@ -173,8 +203,21 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
         }
     }
 
+    val dark = s.isDark(isSystemInDarkTheme())
+    val hasBackdrop = when (s.backdrop) {
+        Backdrop.None -> false
+        Backdrop.Photo -> savedPhoto != null
+        else -> true
+    }
+
     TickTheme(s) {
+      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop) {
         Box(Modifier.fillMaxSize()) {
+            if (hasBackdrop) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    BackdropLayer(s, dark, savedPhoto)
+                }
+            }
             SharedTransitionLayout {
                 val open = openId?.let { id -> all.firstOrNull { it.id == id } }
                 AnimatedContent(
@@ -247,6 +290,40 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                     },
                 )
             }
+
+            AnimatedVisibility(
+                visible = adjusting,
+                enter = slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(300, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200)),
+            ) {
+                val isNew = adjustingNew
+                AdjustPhotoScreen(
+                    photo = if (isNew) pendingPhoto else savedPhoto,
+                    dark = dark,
+                    initialScale = if (isNew) 1f else s.photoScale,
+                    initialX = if (isNew) 0f else s.photoX,
+                    initialY = if (isNew) 0f else s.photoY,
+                    initialDim = s.dim,
+                    initialBlur = s.blur,
+                    onChooseAnother = ::choosePhoto,
+                    onCancel = {
+                        adjusting = false
+                        if (isNew) { BackdropPhoto.dropPending(context); adjustingNew = false }
+                    },
+                    onUse = { sc, x, y, dim, blur ->
+                        val stamp = if (isNew) {
+                            if (BackdropPhoto.commitPending(context)) System.currentTimeMillis() else null
+                        } else null
+                        if (isNew && stamp == null) {
+                            note("Purrdo couldn't save that photo. Try again.")
+                        } else {
+                            vm.setPhoto(sc, x, y, dim, blur, stamp)
+                        }
+                        adjusting = false
+                        adjustingNew = false
+                    },
+                )
+            }
         }
 
         if (newTask) {
@@ -273,6 +350,13 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                 onWallpaper = vm::setMatchWallpaper,
                 onThemeMode = vm::setThemeMode,
                 onConfirmDelete = vm::setConfirmDelete,
+                dark = dark,
+                photo = savedPhoto,
+                onBackdrop = vm::setBackdrop,
+                onDim = vm::setDim,
+                onBlur = vm::setBlur,
+                onPickPhoto = ::choosePhoto,
+                onAdjustPhoto = { colours = false; adjustingNew = false; adjusting = true },
             )
         }
         pendingDelete?.let { t ->
@@ -309,5 +393,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                 dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
             )
         }
+      }
     }
 }

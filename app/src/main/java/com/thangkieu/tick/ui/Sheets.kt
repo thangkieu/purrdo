@@ -16,6 +16,20 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.ai.RambleParser
 import android.os.Build
 import androidx.compose.animation.core.Spring
@@ -336,6 +350,13 @@ fun ColourSheet(
     onWallpaper: (Boolean) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onConfirmDelete: (Boolean) -> Unit,
+    dark: Boolean = false,
+    photo: ImageBitmap? = null,
+    onBackdrop: (Backdrop) -> Unit = {},
+    onDim: (Float) -> Unit = {},
+    onBlur: (Boolean) -> Unit = {},
+    onPickPhoto: () -> Unit = {},
+    onAdjustPhoto: () -> Unit = {},
 ) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
@@ -372,6 +393,55 @@ fun ColourSheet(
                     Switch(checked = settings.matchWallpaper, onCheckedChange = onWallpaper)
                 }
             }
+            SheetTitle("Background")
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BackdropTile("None", settings.backdrop == Backdrop.None, onClick = { onBackdrop(Backdrop.None) }) {
+                    val c = MaterialTheme.colorScheme.outline
+                    Canvas(Modifier.size(20.dp)) {
+                        val w = 2.dp.toPx()
+                        drawCircle(c, radius = size.minDimension / 2 - w, style = Stroke(w))
+                        drawLine(c, center.copy(x = size.width * 0.22f, y = size.height * 0.78f), center.copy(x = size.width * 0.78f, y = size.height * 0.22f), strokeWidth = w)
+                    }
+                }
+                Backdrop.builtIn.forEach { b ->
+                    BackdropTile(b.label, settings.backdrop == b, onClick = { onBackdrop(b) }) {
+                        Canvas(Modifier.fillMaxSize()) { drawBuiltIn(b, dark) }
+                    }
+                }
+                val photoOn = settings.backdrop == Backdrop.Photo && photo != null
+                BackdropTile(
+                    "Photo",
+                    photoOn,
+                    onClick = { when { photo == null -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
+                ) {
+                    if (photo != null) {
+                        Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = settings.backdrop == Backdrop.Photo && photo != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onAdjustPhoto) { Text("Adjust photo") }
+                    TextButton(onClick = onPickPhoto) { Text("Choose another photo") }
+                }
+            }
+            AnimatedVisibility(
+                visible = settings.backdrop != Backdrop.None,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                var dim by remember(settings.dim) { mutableFloatStateOf(settings.dim) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DimControl(dim, onChange = { dim = it }, onDone = { onDim(dim) })
+                    if (canBlur && settings.backdrop == Backdrop.Photo) BlurControl(settings.blur, onBlur)
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Tasks")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -386,6 +456,32 @@ fun ColourSheet(
                 Switch(checked = settings.confirmDelete, onCheckedChange = onConfirmDelete)
             }
         }
+    }
+}
+
+@Composable
+private fun BackdropTile(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier
+                .size(width = 56.dp, height = 80.dp)
+                .border(
+                    if (selected) 2.5.dp else 1.dp,
+                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(14.dp),
+                )
+                .padding(if (selected) 4.dp else 1.dp)
+                .clip(RoundedCornerShape(if (selected) 10.dp else 13.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .clickable(onClick = onClick)
+                .semantics { this.selected = selected },
+            contentAlignment = Alignment.Center,
+        ) { content() }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

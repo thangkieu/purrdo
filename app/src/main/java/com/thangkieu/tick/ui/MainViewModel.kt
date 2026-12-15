@@ -9,6 +9,7 @@ import com.thangkieu.tick.ai.RambleParser
 import com.thangkieu.tick.ai.Suggestion
 import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
+import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
@@ -75,6 +76,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { repo.setThemeMode(mode) }
 
     fun setConfirmDelete(on: Boolean) = viewModelScope.launch { repo.setConfirmDelete(on) }
+
+    fun setBackdrop(b: Backdrop) = viewModelScope.launch { repo.settingsStore.setBackdrop(b) }
+
+    fun setDim(dim: Float) = viewModelScope.launch { repo.settingsStore.setDim(dim) }
+
+    fun setBlur(on: Boolean) = viewModelScope.launch { repo.settingsStore.setBlur(on) }
+
+    fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Boolean, stamp: Long?) =
+        viewModelScope.launch { repo.settingsStore.setPhoto(scale, x, y, dim, blur, stamp) }
 
     fun checkAi() = viewModelScope.launch {
         if (_aiStatus.value == AiStatus.Checking || _aiStatus.value == AiStatus.Downloading) {
