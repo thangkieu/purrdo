@@ -84,6 +84,8 @@ data class AppSettings(
     /** Changes each time a new photo is saved, so the app loads the new file. */
     val photoStamp: Long = 0L,
     val falling: FallingEffect = FallingEffect.Off,
+    /** Whether the Completed section under a list is open. Closed until you open it. */
+    val showCompleted: Boolean = false,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -105,6 +107,7 @@ class SettingsStore(private val context: Context) {
     private val photoYKey = floatPreferencesKey("photo_y")
     private val photoStampKey = longPreferencesKey("photo_stamp")
     private val fallingKey = stringPreferencesKey("falling_effect")
+    private val showCompletedKey = booleanPreferencesKey("show_completed")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
         AppSettings(
@@ -120,6 +123,7 @@ class SettingsStore(private val context: Context) {
             photoY = it[photoYKey] ?: 0f,
             photoStamp = it[photoStampKey] ?: 0L,
             falling = FallingEffect.from(it[fallingKey]),
+            showCompleted = it[showCompletedKey] ?: false,
         )
     }
 
@@ -151,6 +155,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setFalling(effect: FallingEffect) {
         context.settingsStore.edit { it[fallingKey] = effect.name }
+    }
+
+    suspend fun setShowCompleted(on: Boolean) {
+        context.settingsStore.edit { it[showCompletedKey] = on }
     }
 
     suspend fun setBlur(on: Boolean) {

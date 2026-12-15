@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -135,6 +138,8 @@ fun TaskListScreen(
     onNewList: () -> Unit,
     onDeleteList: (Long) -> Unit,
     askBeforeDelete: Boolean,
+    showCompleted: Boolean,
+    onShowCompleted: (Boolean) -> Unit,
     onColours: () -> Unit,
     micListening: Boolean,
     micLevel: Float,
@@ -144,7 +149,7 @@ fun TaskListScreen(
     val today = LocalDate.now()
     val (open, done) = remember(tasks, filter, today) { visibleTasks(tasks, filter, today) }
     val listsById = remember(lists) { lists.associateBy { it.id } }
-    var doneOpen by rememberSaveable { mutableStateOf(true) }
+    val doneOpen = showCompleted
     var confirmDelete by remember { mutableStateOf<ListEntity?>(null) }
     confirmDelete?.let { l ->
         val count = tasks.count { it.listId == l.id }
@@ -200,7 +205,7 @@ fun TaskListScreen(
             ) {
                 if (open.isEmpty()) {
                     item(key = "empty") {
-                        EmptyState(allDone = done.isNotEmpty(), filter = filter, modifier = Modifier.animateItem())
+                        EmptyState(doneCount = done.size, filter = filter, modifier = Modifier.animateItem())
                     }
                 }
                 taskItems(open) { index, t ->
@@ -221,7 +226,7 @@ fun TaskListScreen(
                 }
                 if (done.isNotEmpty()) {
                     item(key = "done-header") {
-                        DoneHeader(done.size, doneOpen, { doneOpen = !doneOpen }, Modifier.animateItem())
+                        CompletedHeader(done.size, doneOpen, { onShowCompleted(!doneOpen) }, Modifier.animateItem())
                     }
                     if (doneOpen) {
                         taskItems(done) { index, t ->
@@ -337,34 +342,38 @@ private fun FilterRow(
         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
     )
+    val chipShape = RoundedCornerShape(16.dp)
+    val chipMod = Modifier.height(44.dp)
+    val label: @Composable (String) -> Unit = { Text(it, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)) }
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { Text("Today") }, leadingIcon = { TodayIcon() }, colors = colors, shape = RoundedCornerShape(12.dp)) }
-        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { Text("Upcoming") }, leadingIcon = { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(18.dp)) }, colors = colors, shape = RoundedCornerShape(12.dp)) }
-        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { Text("All") }, leadingIcon = { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(18.dp)) }, colors = colors, shape = RoundedCornerShape(12.dp)) }
-        item(key = "divider") { VerticalDivider(Modifier.height(24.dp).padding(horizontal = 2.dp)) }
+        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { label("Today") }, leadingIcon = { TodayIcon(size = 20.dp) }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { label("Upcoming") }, leadingIcon = { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(20.dp)) }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { label("All") }, leadingIcon = { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(20.dp)) }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "divider") { VerticalDivider(Modifier.height(28.dp).padding(horizontal = 2.dp)) }
         items(lists, key = { "list-${it.id}" }) { l ->
             val count = tasks.count { !it.done && it.listId == l.id }
             FilterChip(
                 selected = filter == Filter.InList(l.id),
                 onClick = { onFilter(Filter.InList(l.id)) },
-                label = { Text(if (count > 0) "${l.name}  $count" else l.name) },
-                leadingIcon = { ListDot(l.color, size = 10.dp) },
+                label = { label(if (count > 0) "${l.name}  $count" else l.name) },
+                leadingIcon = { ListDot(l.color, size = 12.dp) },
                 colors = colors,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.animateItem(),
+                shape = chipShape,
+                modifier = chipMod.animateItem(),
             )
         }
         item(key = "new-list") {
             AssistChip(
                 onClick = onNewList,
-                label = { Text("New list") },
-                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                shape = RoundedCornerShape(12.dp),
+                label = { label("New list") },
+                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                shape = chipShape,
                 colors = AssistChipDefaults.assistChipColors(containerColor = chipBg),
+                modifier = chipMod,
             )
         }
     }
@@ -540,61 +549,66 @@ fun TaskRow(
 }
 
 @Composable
-private fun DoneHeader(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val rotation by animateFloatAsState(if (open) 0f else -90f, spring(dampingRatio = 0.7f), label = "chevron")
-    Surface(
-        onClick = onToggle,
-        color = if (LocalHasBackdrop.current) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f) else Color.Transparent,
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Done", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                AnimatedContent(count, label = "doneCount") { Text("$it", style = MaterialTheme.typography.labelMedium) }
+private fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val rotation by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f), label = "chevron")
+    val over = LocalSeeThrough.current
+    Row(modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Surface(
+            onClick = onToggle,
+            color = if (over) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Row(
+                Modifier.heightIn(min = 40.dp).padding(start = 10.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (open) "Hide completed tasks" else "Show completed tasks",
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation },
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Completed · ", style = MaterialTheme.typography.titleSmall)
+                AnimatedContent(count, label = "doneCount") { Text("$it", style = MaterialTheme.typography.titleSmall) }
             }
-            Spacer(Modifier.weight(1f))
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = if (open) "Hide done tasks" else "Show done tasks",
-                modifier = Modifier.graphicsLayer { rotationZ = rotation },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
 
 @Composable
-private fun EmptyState(allDone: Boolean, filter: Filter, modifier: Modifier = Modifier) {
-    val breathe = rememberInfiniteTransition(label = "breathe")
-    val s by breathe.animateFloat(0.96f, 1.04f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "breatheScale")
-    val card = if (LocalHasBackdrop.current) {
-        Modifier.clip(RoundedCornerShape(28.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.85f)).padding(vertical = 24.dp)
-    } else Modifier
-    Column(modifier.fillMaxWidth().padding(top = 56.dp, bottom = 24.dp).then(card), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            Modifier.size(96.dp).scale(s).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(if (allDone) Icons.Filled.Check else Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
+private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modifier) {
+    val over = LocalSeeThrough.current
+    val card = if (over) {
+        Modifier
+            .shadow(8.dp, RoundedCornerShape(28.dp), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.86f))
+            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp)
+    } else Modifier.padding(horizontal = 24.dp)
+    val allDone = doneCount > 0
+    val title = when {
+        allDone && filter == Filter.Today -> "All done for today"
+        allDone -> "All done here"
+        filter == Filter.Upcoming -> "Nothing coming up"
+        filter is Filter.InList -> "This list is empty"
+        else -> "All clear"
+    }
+    val line = when {
+        allDone && filter == Filter.Today -> if (doneCount == 1) "You finished 1 task. Enjoy the rest of your day." else "You finished $doneCount tasks. Enjoy the rest of your day."
+        allDone -> "Everything here is ticked off."
+        filter == Filter.Today -> "Nothing due today. Tap New task, or hold the mic and talk."
+        filter == Filter.Upcoming -> "Nothing planned ahead. Tap New task, or hold the mic and talk."
+        else -> "Tap New task, or hold the mic and talk."
+    }
+    Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
+        Column(card.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            YarnCat(Modifier.size(176.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
-        Spacer(Modifier.height(20.dp))
-        Text(
-            when {
-                allDone -> "All done here"
-                filter == Filter.Today -> "Nothing due today"
-                else -> "Nothing here yet"
-            },
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            if (allDone) "Nice work. Enjoy the rest of your day." else "Tap New task, or the mic to talk it through.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }

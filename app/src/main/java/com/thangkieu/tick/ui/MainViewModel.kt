@@ -84,6 +84,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setFalling(effect: FallingEffect) = viewModelScope.launch { repo.settingsStore.setFalling(effect) }
 
+    fun setShowCompleted(on: Boolean) = viewModelScope.launch { repo.settingsStore.setShowCompleted(on) }
+
     fun setBlur(on: Boolean) = viewModelScope.launch { repo.settingsStore.setBlur(on) }
 
     fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Boolean, stamp: Long?) =
