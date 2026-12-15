@@ -66,11 +66,14 @@ jobs:
             tail -25 monkey.txt || true
             adb devices || true
             grep -B 3 -A 40 "FATAL EXCEPTION" live.txt | head -80 || true
+            grep -A 25 "ANR in" live.txt | head -60 || true
+            grep -B 2 -A 30 "NOT RESPONDING" monkey.txt | head -60 || true
             adb shell am start -W -n com.thangkieu.tick/.MainActivity
             sleep 4
             adb exec-out screencap -p > screen.png
             adb logcat -d > logcat.txt
             tail -5 monkey.txt
+            if grep -q "ANR in com.thangkieu.tick" live.txt || grep -q "NOT RESPONDING: com.thangkieu.tick" monkey.txt; then echo "Purrdo stopped responding"; exit 1; fi
             if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 30 "FATAL EXCEPTION" logcat.txt | head -60; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi
             echo "No crashes"
       - name: Upload smoke results
