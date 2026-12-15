@@ -29,3 +29,48 @@ jobs:
         with:
           name: tick-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+  smoke:
+    # Installs the app on an Android emulator, opens it and taps around to catch crashes.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tick-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: false
+          script: |
+            adb install -r app-debug.apk
+            adb shell pm grant com.thangkieu.tick android.permission.POST_NOTIFICATIONS
+            adb logcat -c
+            adb shell am start -W -n com.thangkieu.tick/.MainActivity
+            sleep 8
+            adb shell monkey -p com.thangkieu.tick --pct-syskeys 0 --throttle 150 -s 42 -v 600 > monkey.txt 2>&1 || true
+            sleep 3
+            adb shell am start -W -n com.thangkieu.tick/.MainActivity
+            sleep 4
+            adb exec-out screencap -p > screen.png
+            adb logcat -d > logcat.txt
+            tail -5 monkey.txt
+            if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 30 "FATAL EXCEPTION" logcat.txt | head -60; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi
+            echo "No crashes"
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: |
+            logcat.txt
+            monkey.txt
+            screen.png
