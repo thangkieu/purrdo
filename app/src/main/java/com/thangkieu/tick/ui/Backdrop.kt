@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
@@ -22,10 +23,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.AppSettings
@@ -34,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.random.Random
 
 /** True when something is drawn behind the task list, so cards and chips turn see-through. */
@@ -41,6 +45,78 @@ val LocalHasBackdrop = compositionLocalOf { false }
 
 /** True when something is drawn behind the screens (a background or a falling effect), so the list lets it show. */
 val LocalSeeThrough = compositionLocalOf { false }
+
+/** Colours for the date, title and icons at the top, picked from how bright the photo behind them is. */
+data class HeaderInk(val main: Color, val soft: Color, val halo: Color)
+
+/** Null means the header uses the theme's own colours (no photo, or not measured yet). */
+val LocalHeaderInk = compositionLocalOf<HeaderInk?> { null }
+
+private val DarkInk = HeaderInk(Color(0xFF141218), Color(0xFF34313A), Color.White.copy(alpha = 0.6f))
+private val LightInk = HeaderInk(Color.White, Color(0xFFF1EEF5), Color.Black.copy(alpha = 0.5f))
+
+/** Light text when the top of the photo (with its wash) is dark, dark text when it is light. */
+@Composable
+fun rememberHeaderInk(settings: AppSettings, dark: Boolean, photo: ImageBitmap?): HeaderInk? {
+    if (settings.backdrop != Backdrop.Photo || photo == null) return null
+    val conf = LocalConfiguration.current
+    val aspect = if (conf.screenHeightDp > 0) conf.screenWidthDp.toFloat() / conf.screenHeightDp else 0.5f
+    val lum by produceState<Float?>(null, photo, settings.photoScale, settings.photoX, settings.photoY, settings.dim, dark, aspect) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                headerLuminance(photo.asAndroidBitmap(), aspect, settings.photoScale, settings.photoX, settings.photoY, settings.dim, dark)
+            }.getOrNull()
+        }
+    }
+    val l = lum ?: return null
+    return if (l < HEADER_SWITCH) LightInk else DarkInk
+}
+
+/** Where white and near-black text read about equally well. */
+const val HEADER_SWITCH = 0.2f
+
+/**
+ * Average brightness (0 dark to 1 light) of the top of the screen, where the date and title sit,
+ * as the photo is drawn: cropped to the screen, zoomed and moved, then washed by [Scrim].
+ */
+fun headerLuminance(bmp: Bitmap, screenAspect: Float, scale: Float, x: Float, y: Float, dim: Float, dark: Boolean): Float {
+    val iw = bmp.width.toFloat()
+    val ih = bmp.height.toFloat()
+    if (iw < 1f || ih < 1f) return 0.5f
+    val sw = screenAspect.coerceIn(0.2f, 5f)
+    val sh = 1f
+    val k = max(sw / iw, sh / ih)
+    val s = scale.coerceAtLeast(0.1f)
+    val tint = if (dark) 0f else 1f
+    val wash = dim.coerceIn(0f, 0.85f)
+    val topWash = if (dark) 0.35f else 0.5f
+    var sum = 0.0
+    var n = 0
+    val cols = 16
+    val rows = 8
+    for (j in 0 until rows) for (i in 0 until cols) {
+        val sx = (i + 0.5f) / cols
+        val sy = 0.02f + (j + 0.5f) / rows * 0.26f
+        val u = 0.5f + (sx - 0.5f - x) / s
+        val v = 0.5f + (sy - 0.5f - y) / s
+        val px = (iw / 2f + (u - 0.5f) * sw / k).toInt().coerceIn(0, bmp.width - 1)
+        val py = (ih / 2f + (v - 0.5f) * sh / k).toInt().coerceIn(0, bmp.height - 1)
+        val c = bmp.getPixel(px, py)
+        val g = (topWash * (1f - sy / 0.32f)).coerceIn(0f, 1f)
+        fun ch(raw: Int): Float {
+            var f = raw / 255f
+            f = f * (1f - wash) + tint * wash
+            f = f * (1f - g) + tint * g
+            return if (f <= 0.04045f) f / 12.92f else ((f + 0.055f) / 1.055f).pow(2.4f)
+        }
+        val r = ch((c shr 16) and 0xFF)
+        val gg = ch((c shr 8) and 0xFF)
+        val b = ch(c and 0xFF)
+        sum += 0.2126f * r + 0.7152f * gg + 0.0722f * b
+        n++
+    }
+    return (sum / n).toFloat()
+}
 
 /** Blur needs Android 12 or newer. */
 val canBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

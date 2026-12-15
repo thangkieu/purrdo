@@ -169,7 +169,7 @@ fun StrikeText(
 
 /** Today's progress ring. */
 @Composable
-fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp = 52.dp) {
+fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp = 52.dp, textColor: Color = MaterialTheme.colorScheme.onSurface) {
     val target = if (total == 0) 0f else done.toFloat() / total
     val sweep by animateFloatAsState(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "ring")
     val track = MaterialTheme.colorScheme.primaryContainer
@@ -182,7 +182,7 @@ fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp 
                 drawArc(color, -90f, 360f * sweep, false, topLeft = Offset(stroke / 2, stroke / 2), size = this.size.copy(this.size.width - stroke, this.size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
-        Text("$done/$total", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        Text("$done/$total", style = MaterialTheme.typography.labelLarge, color = textColor)
     }
 }
 

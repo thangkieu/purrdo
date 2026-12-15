@@ -88,7 +88,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -268,16 +270,21 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
         Filter.All -> "All tasks"
         is Filter.InList -> lists.firstOrNull { it.id == filter.id }?.name ?: "List"
     }
+    val ink = LocalHeaderInk.current
+    val mainInk = ink?.main ?: MaterialTheme.colorScheme.onSurface
+    val softInk = ink?.soft ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val iconInk = ink?.main ?: MaterialTheme.colorScheme.primary
+    val halo = ink?.let { Shadow(it.halo, Offset.Zero, 14f) }
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleSmall.copy(shadow = halo),
+                color = softInk,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onColours) {
-                Icon(TickIcons.Tune, contentDescription = "Settings", tint = MaterialTheme.colorScheme.primary)
+                Icon(TickIcons.Tune, contentDescription = "Settings", tint = iconInk)
             }
         }
         Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -290,22 +297,22 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 modifier = Modifier.weight(1f),
                 label = "title",
             ) { t ->
-                Text(t, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(t, style = MaterialTheme.typography.displaySmall.copy(shadow = halo), color = mainInk, maxLines = 1)
             }
             if (filter == Filter.Today) {
-                ProgressRing(done = doneCount, total = openCount + doneCount)
+                ProgressRing(done = doneCount, total = openCount + doneCount, textColor = mainInk)
             } else {
                 Text(
                     if (openCount == 1) "1 open" else "$openCount open",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.titleSmall.copy(shadow = halo),
+                    color = softInk,
                 )
             }
             if (filter is Filter.InList) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     IconButton(onClick = { menu = true }, modifier = Modifier.padding(start = 4.dp)) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "List options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Filled.MoreVert, contentDescription = "List options", tint = softInk)
                     }
                     DropdownMenu(
                         expanded = menu,
@@ -344,15 +351,18 @@ private fun FilterRow(
     )
     val chipShape = RoundedCornerShape(16.dp)
     val chipMod = Modifier.height(44.dp)
-    val label: @Composable (String) -> Unit = { Text(it, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold)) }
+    val label: @Composable (String) -> Unit = {
+        Text(it, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 2.dp, end = 6.dp))
+    }
+    val lead: @Composable (@Composable () -> Unit) -> Unit = { icon -> Box(Modifier.padding(start = 4.dp)) { icon() } }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { label("Today") }, leadingIcon = { TodayIcon(size = 20.dp) }, colors = colors, shape = chipShape, modifier = chipMod) }
-        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { label("Upcoming") }, leadingIcon = { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(20.dp)) }, colors = colors, shape = chipShape, modifier = chipMod) }
-        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { label("All") }, leadingIcon = { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(20.dp)) }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { label("Today") }, leadingIcon = { lead { TodayIcon(size = 20.dp) } }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { label("Upcoming") }, leadingIcon = { lead { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(20.dp)) } }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { label("All") }, leadingIcon = { lead { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(20.dp)) } }, colors = colors, shape = chipShape, modifier = chipMod) }
         item(key = "divider") { VerticalDivider(Modifier.height(28.dp).padding(horizontal = 2.dp)) }
         items(lists, key = { "list-${it.id}" }) { l ->
             val count = tasks.count { !it.done && it.listId == l.id }
@@ -360,7 +370,7 @@ private fun FilterRow(
                 selected = filter == Filter.InList(l.id),
                 onClick = { onFilter(Filter.InList(l.id)) },
                 label = { label(if (count > 0) "${l.name}  $count" else l.name) },
-                leadingIcon = { ListDot(l.color, size = 12.dp) },
+                leadingIcon = { lead { ListDot(l.color, size = 12.dp) } },
                 colors = colors,
                 shape = chipShape,
                 modifier = chipMod.animateItem(),
@@ -370,7 +380,7 @@ private fun FilterRow(
             AssistChip(
                 onClick = onNewList,
                 label = { label("New list") },
-                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                leadingIcon = { lead { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp)) } },
                 shape = chipShape,
                 colors = AssistChipDefaults.assistChipColors(containerColor = chipBg),
                 modifier = chipMod,
