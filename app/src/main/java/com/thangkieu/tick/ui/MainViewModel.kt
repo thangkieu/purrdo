@@ -74,6 +74,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { repo.setThemeMode(mode) }
 
+    fun setConfirmDelete(on: Boolean) = viewModelScope.launch { repo.setConfirmDelete(on) }
+
     fun checkAi() = viewModelScope.launch {
         if (_aiStatus.value == AiStatus.Checking || _aiStatus.value == AiStatus.Downloading) {
             _aiStatus.value = RambleAi.status()

@@ -42,6 +42,8 @@ data class AppSettings(
     val color: AppColor = AppColor.Ocean,
     val matchWallpaper: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
+    /** Ask "Delete this task?" before a task is removed. */
+    val confirmDelete: Boolean = true,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -54,9 +56,10 @@ class SettingsStore(private val context: Context) {
     private val colorKey = stringPreferencesKey("color")
     private val wallpaperKey = booleanPreferencesKey("match_wallpaper")
     private val themeKey = stringPreferencesKey("theme_mode")
+    private val confirmDeleteKey = booleanPreferencesKey("confirm_delete")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
-        AppSettings(AppColor.from(it[colorKey]), it[wallpaperKey] ?: false, ThemeMode.from(it[themeKey]))
+        AppSettings(AppColor.from(it[colorKey]), it[wallpaperKey] ?: false, ThemeMode.from(it[themeKey]), it[confirmDeleteKey] ?: true)
     }
 
     suspend fun current(): AppSettings = settings.first()
@@ -71,5 +74,9 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.settingsStore.edit { it[themeKey] = mode.name }
+    }
+
+    suspend fun setConfirmDelete(on: Boolean) {
+        context.settingsStore.edit { it[confirmDeleteKey] = on }
     }
 }

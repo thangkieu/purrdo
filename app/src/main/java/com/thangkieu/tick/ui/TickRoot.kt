@@ -1,5 +1,21 @@
 package com.thangkieu.tick.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -134,12 +150,26 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
         }
     }
 
+    var pendingDelete by remember { mutableStateOf<TaskEntity?>(null) }
+    var pendingFromDetail by remember { mutableStateOf(false) }
+
     fun delete(t: TaskEntity) {
         vm.delete(t)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val r = snackbar.showSnackbar("Deleted: ${t.title}", actionLabel = "Undo", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) vm.restore(t)
+        }
+    }
+
+    /** Deletes now, or asks first when that setting is on. */
+    fun requestDelete(t: TaskEntity, fromDetail: Boolean) {
+        if (s.confirmDelete) {
+            pendingDelete = t
+            pendingFromDetail = fromDetail
+        } else {
+            if (fromDetail) openId = null
+            delete(t)
         }
     }
 
@@ -163,11 +193,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                             visibilityScope = this@AnimatedContent,
                             onFilter = vm::setFilter,
                             onToggle = ::toggle,
-                            onDelete = ::delete,
+                            onDelete = { requestDelete(it, fromDetail = false) },
                             onOpen = { openId = it.id },
                             onNewTask = { newTask = true },
                             onNewList = { newList = true },
                             onDeleteList = { id -> vm.deleteList(id) },
+                            askBeforeDelete = s.confirmDelete,
                             onColours = { colours = true },
                             micListening = speech.listening,
                             micLevel = speech.level,
@@ -183,7 +214,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                             onBack = { openId = null },
                             onSave = { vm.update(it) },
                             onToggle = { toggle(it) },
-                            onDelete = { openId = null; delete(it) },
+                            onDelete = { requestDelete(it, fromDetail = true) },
                         )
                     }
                 }
@@ -241,6 +272,41 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                 onPick = vm::setColor,
                 onWallpaper = vm::setMatchWallpaper,
                 onThemeMode = vm::setThemeMode,
+                onConfirmDelete = vm::setConfirmDelete,
+            )
+        }
+        pendingDelete?.let { t ->
+            var dontAsk by remember(t.id) { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("Delete this task?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(if (t.remind) "\u201C${t.title}\u201D and its reminder will be removed." else "\u201C${t.title}\u201D will be removed.")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { dontAsk = !dontAsk },
+                        ) {
+                            Checkbox(checked = dontAsk, onCheckedChange = { dontAsk = it })
+                            Text("Don't ask me again")
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (dontAsk) vm.setConfirmDelete(false)
+                            if (pendingFromDetail) openId = null
+                            pendingDelete = null
+                            delete(t)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) { Text("Delete") }
+                },
+                dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
             )
         }
     }

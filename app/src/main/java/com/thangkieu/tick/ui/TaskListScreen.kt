@@ -78,6 +78,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +133,7 @@ fun TaskListScreen(
     onNewTask: () -> Unit,
     onNewList: () -> Unit,
     onDeleteList: (Long) -> Unit,
+    askBeforeDelete: Boolean,
     onColours: () -> Unit,
     micListening: Boolean,
     micLevel: Float,
@@ -212,6 +214,7 @@ fun TaskListScreen(
                         visibilityScope = visibilityScope,
                         onToggle = onToggle,
                         onDelete = onDelete,
+                        askBeforeDelete = askBeforeDelete,
                         onOpen = onOpen,
                     )
                 }
@@ -232,6 +235,7 @@ fun TaskListScreen(
                                 visibilityScope = visibilityScope,
                                 onToggle = onToggle,
                                 onDelete = onDelete,
+                                askBeforeDelete = askBeforeDelete,
                                 onOpen = onOpen,
                             )
                         }
@@ -267,7 +271,7 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onColours) {
-                Icon(TickIcons.Palette, contentDescription = "Theme and colour", tint = MaterialTheme.colorScheme.primary)
+                Icon(TickIcons.Tune, contentDescription = "Settings", tint = MaterialTheme.colorScheme.primary)
             }
         }
         Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -300,7 +304,7 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                     DropdownMenu(
                         expanded = menu,
                         onDismissRequest = { menu = false },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MenuShape,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     ) {
                         DropdownMenuItem(
@@ -334,9 +338,9 @@ private fun FilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { Text("Today") }, colors = colors, shape = RoundedCornerShape(12.dp)) }
-        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { Text("Upcoming") }, colors = colors, shape = RoundedCornerShape(12.dp)) }
-        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { Text("All") }, colors = colors, shape = RoundedCornerShape(12.dp)) }
+        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { Text("Today") }, leadingIcon = { TodayIcon() }, colors = colors, shape = RoundedCornerShape(12.dp)) }
+        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { Text("Upcoming") }, leadingIcon = { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(18.dp)) }, colors = colors, shape = RoundedCornerShape(12.dp)) }
+        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { Text("All") }, leadingIcon = { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(18.dp)) }, colors = colors, shape = RoundedCornerShape(12.dp)) }
         item(key = "divider") { VerticalDivider(Modifier.height(24.dp).padding(horizontal = 2.dp)) }
         items(lists, key = { "list-${it.id}" }) { l ->
             val count = tasks.count { !it.done && it.listId == l.id }
@@ -373,9 +377,11 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
     visibilityScope: AnimatedVisibilityScope,
     onToggle: (TaskEntity) -> Unit,
     onDelete: (TaskEntity) -> Unit,
+    askBeforeDelete: Boolean,
     onOpen: (TaskEntity) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val askFirst by rememberUpdatedState(askBeforeDelete)
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
@@ -387,7 +393,8 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
                 SwipeToDismissBoxValue.EndToStart -> {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete(task)
-                    true
+                    // When Tick asks first, the row slides back and the dialog decides.
+                    !askFirst
                 }
                 SwipeToDismissBoxValue.Settled -> true
             }

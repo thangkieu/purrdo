@@ -52,6 +52,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -203,7 +204,7 @@ fun NewTaskSheet(
                         auto = !dateTouched && parsed?.dueDate != null,
                         onClick = { dateMenu = true },
                     )
-                    DropdownMenu(expanded = dateMenu, onDismissRequest = { dateMenu = false }) {
+                    DropdownMenu(expanded = dateMenu, onDismissRequest = { dateMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                         DropdownMenuItem(text = { Text("Today") }, onClick = { dateTouched = true; pickedDate = today; dateMenu = false })
                         DropdownMenuItem(text = { Text("Tomorrow") }, onClick = { dateTouched = true; pickedDate = today.plusDays(1); dateMenu = false })
                         DropdownMenuItem(text = { Text("Pick a date") }, onClick = { dateMenu = false; pickDate = true })
@@ -230,7 +231,7 @@ fun NewTaskSheet(
                             auto = !listTouched && parsedListId != null,
                             onClick = { listMenu = true },
                         )
-                        DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
+                        DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                             DropdownMenuItem(text = { Text("No list") }, onClick = { listTouched = true; pickedList = null; listMenu = false })
                             lists.forEach { item ->
                                 DropdownMenuItem(
@@ -334,10 +335,12 @@ fun ColourSheet(
     onPick: (AppColor) -> Unit,
     onWallpaper: (Boolean) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
+    onConfirmDelete: (Boolean) -> Unit,
 ) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall)
             SheetTitle("Theme")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ThemeMode.entries.forEachIndexed { i, mode ->
@@ -368,6 +371,19 @@ fun ColourSheet(
                     }
                     Switch(checked = settings.matchWallpaper, onCheckedChange = onWallpaper)
                 }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SheetTitle("Tasks")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ask before deleting a task", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (settings.confirmDelete) "Asks \"Delete this task?\" first" else "Off: tasks go straight away, with Undo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.confirmDelete, onCheckedChange = onConfirmDelete)
             }
         }
     }

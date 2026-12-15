@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -241,4 +242,27 @@ fun dueLabel(t: TaskEntity, today: LocalDate): String? {
     val dayText = formatDay(day, today)
     val base = if (time != null) "$dayText, $time" else dayText
     return if (!t.done && day.isBefore(today)) "Overdue · $base" else base
+}
+
+
+/** Pop-up menus use the same corners as a task row. */
+val MenuShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+
+/** A calendar with today's day number on it, for the Today filter. */
+@Composable
+fun TodayIcon(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 18.dp) {
+    val day = java.time.LocalDate.now().dayOfMonth.toString()
+    val color = androidx.compose.material3.LocalContentColor.current
+    val fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.40f).toSp() }
+    Box(modifier.size(size)) {
+        androidx.compose.material3.Icon(TickIcons.CalendarBlank, contentDescription = null, tint = color, modifier = Modifier.size(size))
+        Text(
+            day,
+            color = color,
+            fontSize = fontSize,
+            lineHeight = fontSize,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = size * 0.10f),
+        )
+    }
 }

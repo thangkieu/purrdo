@@ -2,6 +2,15 @@
 
 package com.thangkieu.tick.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
@@ -101,9 +110,17 @@ fun DetailScreen(
     // Keep done state in step with the list, but keep the user's edits.
     LaunchedEffect(task.done) { draft = draft.copy(done = task.done, doneAt = task.doneAt) }
     // Save edits shortly after typing stops.
+    var savedCount by remember { mutableStateOf(0) }
+    var showSaved by remember { mutableStateOf(false) }
     LaunchedEffect(draft) {
         delay(350)
-        if (draft != task && draft.title.isNotBlank()) onSave(draft)
+        if (draft != task && draft.title.isNotBlank()) { onSave(draft); savedCount++ }
+    }
+    LaunchedEffect(savedCount) {
+        if (savedCount == 0) return@LaunchedEffect
+        showSaved = true
+        delay(1600)
+        showSaved = false
     }
     fun leave() {
         if (draft != task && draft.title.isNotBlank()) onSave(draft)
@@ -125,7 +142,17 @@ fun DetailScreen(
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        AnimatedVisibility(visible = showSaved, enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.9f), exit = fadeOut(tween(400))) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Row(Modifier.height(28.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Saved", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
                     IconButton(onClick = { onDelete(task) }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.error)
                     }
@@ -135,26 +162,44 @@ fun DetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Card {
-                        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 8.dp)) {
-                            CheckCircle(checked = draft.done, onToggle = { onToggle(task) }, label = draft.title)
-                            TextField(
+                        val titleStyle = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+                        val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
+                        val cursor = SolidColor(MaterialTheme.colorScheme.primary)
+                        // The circle sits in a box one title line tall, so it lines up with the first line.
+                        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+                            Box(Modifier.size(width = 26.dp, height = lineHeight), contentAlignment = Alignment.Center) {
+                                CheckCircle(checked = draft.done, onToggle = { onToggle(task) }, label = draft.title, modifier = Modifier.requiredSize(44.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            BasicTextField(
                                 value = draft.title,
                                 onValueChange = { draft = draft.copy(title = it) },
-                                textStyle = MaterialTheme.typography.headlineMedium,
-                                colors = clearFieldColors(),
-                                placeholder = { Text("Task name") },
+                                textStyle = titleStyle,
+                                cursorBrush = cursor,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                 modifier = Modifier.weight(1f),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (draft.title.isEmpty()) Text("Task name", style = titleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        inner()
+                                    }
+                                },
                             )
                         }
-                        TextField(
+                        val notesStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BasicTextField(
                             value = draft.notes,
                             onValueChange = { draft = draft.copy(notes = it) },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                            colors = clearFieldColors(),
-                            placeholder = { Text("Add notes") },
+                            textStyle = notesStyle,
+                            cursorBrush = cursor,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.fillMaxWidth().padding(start = 40.dp, end = 8.dp, bottom = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 58.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (draft.notes.isEmpty()) Text("Add notes", style = notesStyle.copy(color = MaterialTheme.colorScheme.outline))
+                                    inner()
+                                }
+                            },
                         )
                     }
                     Card {
@@ -180,7 +225,7 @@ fun DetailScreen(
                             DetailRow(TickIcons.ListIcon, "List", current?.name ?: "None", onClick = { listMenu = true }) {
                                 if (current != null) ListDot(current.color, Modifier.padding(end = 12.dp), size = 10.dp)
                             }
-                            DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }) {
+                            DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                                 DropdownMenuItem(text = { Text("None") }, onClick = { draft = draft.copy(listId = null); listMenu = false })
                                 lists.forEach { l ->
                                     DropdownMenuItem(
@@ -237,16 +282,11 @@ fun DetailScreen(
                     Spacer(Modifier.height(8.dp))
                 }
                 Box(Modifier.padding(16.dp)) {
-                    if (draft.done) {
-                        FilledTonalButton(onClick = { onToggle(task) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
-                            Text("Mark as not done", style = MaterialTheme.typography.titleMedium)
-                        }
-                    } else {
-                        Button(onClick = { onToggle(task) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
-                            Icon(Icons.Filled.Check, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Mark as done", style = MaterialTheme.typography.titleMedium)
-                        }
+                    // A light button with the list's circle, so it reads as finishing the task, not saving.
+                    FilledTonalButton(onClick = { onToggle(task) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+                        Icon(if (draft.done) Icons.Outlined.Refresh else Icons.Outlined.CheckCircle, contentDescription = null)
+                        Spacer(Modifier.size(10.dp))
+                        Text(if (draft.done) "Mark as not done" else "Mark task as done", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
