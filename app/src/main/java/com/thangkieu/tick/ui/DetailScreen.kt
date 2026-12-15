@@ -143,7 +143,7 @@ fun DetailScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        AnimatedVisibility(visible = showSaved, enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.9f), exit = fadeOut(tween(400))) {
+                        androidx.compose.animation.AnimatedVisibility(visible = showSaved, enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.9f), exit = fadeOut(tween(400))) {
                             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                 Row(Modifier.height(28.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
