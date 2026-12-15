@@ -613,7 +613,7 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
         else -> "Tap New task, or hold the mic and talk."
     }
     Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
-        Column(card.widthIn(max = 320.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().then(card), horizontalAlignment = Alignment.CenterHorizontally) {
             CosyCat(Modifier.size(184.dp))
             Spacer(Modifier.height(8.dp))
             Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
