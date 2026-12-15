@@ -18,7 +18,8 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.fillMaxSize
@@ -360,7 +361,10 @@ fun ColourSheet(
 ) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
             Text("Settings", style = MaterialTheme.typography.headlineSmall)
             SheetTitle("Theme")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -394,8 +398,9 @@ fun ColourSheet(
                 }
             }
             SheetTitle("Background")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                BackdropTile("None", settings.backdrop == Backdrop.None, onClick = { onBackdrop(Backdrop.None) }) {
+            // All six fit across, so nothing hides off the edge.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackdropTile("None", settings.backdrop == Backdrop.None, Modifier.weight(1f), onClick = { onBackdrop(Backdrop.None) }) {
                     val c = MaterialTheme.colorScheme.outline
                     Canvas(Modifier.size(20.dp)) {
                         val w = 2.dp.toPx()
@@ -404,7 +409,7 @@ fun ColourSheet(
                     }
                 }
                 Backdrop.builtIn.forEach { b ->
-                    BackdropTile(b.label, settings.backdrop == b, onClick = { onBackdrop(b) }) {
+                    BackdropTile(b.label, settings.backdrop == b, Modifier.weight(1f), onClick = { onBackdrop(b) }) {
                         Canvas(Modifier.fillMaxSize()) { drawBuiltIn(b, dark) }
                     }
                 }
@@ -412,6 +417,7 @@ fun ColourSheet(
                 BackdropTile(
                     "Photo",
                     photoOn,
+                    Modifier.weight(1f),
                     onClick = { when { photo == null -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
                 ) {
                     if (photo != null) {
@@ -460,11 +466,12 @@ fun ColourSheet(
 }
 
 @Composable
-private fun BackdropTile(label: String, selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun BackdropTile(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier
-                .size(width = 56.dp, height = 80.dp)
+                .fillMaxWidth()
+                .aspectRatio(0.7f)
                 .border(
                     if (selected) 2.5.dp else 1.dp,
                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -481,6 +488,8 @@ private fun BackdropTile(label: String, selected: Boolean, onClick: () -> Unit, 
             label,
             style = MaterialTheme.typography.bodySmall,
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
