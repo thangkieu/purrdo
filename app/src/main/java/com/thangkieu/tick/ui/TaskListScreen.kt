@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -614,7 +615,7 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
     }
     Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.fillMaxWidth().then(card), horizontalAlignment = Alignment.CenterHorizontally) {
-            CosyCat(Modifier.size(184.dp))
+            PlayCat(Modifier.fillMaxWidth().aspectRatio(840f / 649f))
             Spacer(Modifier.height(8.dp))
             Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))

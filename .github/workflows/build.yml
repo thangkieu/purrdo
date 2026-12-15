@@ -60,8 +60,12 @@ jobs:
             adb logcat -c
             adb shell am start -W -n com.thangkieu.tick/.MainActivity
             sleep 8
+            sh -c 'adb logcat -v time > live.txt 2>&1 &'
             adb shell monkey -p com.thangkieu.tick --pct-syskeys 0 --throttle 150 -s 42 -v 600 > monkey.txt 2>&1 || true
             sleep 3
+            tail -25 monkey.txt || true
+            adb devices || true
+            grep -B 3 -A 40 "FATAL EXCEPTION" live.txt | head -80 || true
             adb shell am start -W -n com.thangkieu.tick/.MainActivity
             sleep 4
             adb exec-out screencap -p > screen.png
@@ -76,6 +80,7 @@ jobs:
           name: smoke-results
           path: |
             logcat.txt
+            live.txt
             monkey.txt
             screen.png
 
