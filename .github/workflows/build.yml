@@ -53,6 +53,9 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
           disable-animations: false
           script: |
             adb install -r app-debug.apk
@@ -73,6 +76,7 @@ jobs:
             adb exec-out screencap -p > screen.png
             adb logcat -d > logcat.txt
             tail -5 monkey.txt
+            if ! grep -q "Events injected: 600" monkey.txt; then echo "The tap test did not finish all 600 taps"; tail -40 live.txt; exit 1; fi
             if grep -q "ANR in com.thangkieu.tick" live.txt || grep -q "NOT RESPONDING: com.thangkieu.tick" monkey.txt; then echo "Purrdo stopped responding"; exit 1; fi
             if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 30 "FATAL EXCEPTION" logcat.txt | head -60; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi
             echo "No crashes"
