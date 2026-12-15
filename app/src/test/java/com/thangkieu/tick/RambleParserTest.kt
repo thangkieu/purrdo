@@ -89,4 +89,15 @@ class RambleParserTest {
         assertNull(plain.dueMinute)
         assertNull(RambleParser.parseOne("   ", today, lists))
     }
+
+    @Test
+    fun takesListNameOutOfTitle() {
+        val got = RambleParser.parseOne("Call mum tomorrow at 6pm in personal", today, lists)!!
+        assertEquals("Call mum", got.title)
+        assertEquals("Personal", got.listName)
+        assertEquals(18 * 60, got.dueMinute)
+        val work = RambleParser.parseOne("send slides to the work list", today, lists)!!
+        assertEquals("Send slides", work.title)
+        assertEquals("Work", work.listName)
+    }
 }

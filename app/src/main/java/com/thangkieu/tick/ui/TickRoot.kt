@@ -1,5 +1,14 @@
 package com.thangkieu.tick.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.scaleIn
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -50,12 +59,63 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     var newTask by rememberSaveable { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var colours by rememberSaveable { mutableStateOf(false) }
-    var ramble by rememberSaveable { mutableStateOf(false) }
+    // What you said while holding the mic; the review screen shows while this is set.
+    var rambleText by rememberSaveable { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val speech = remember { Speech(context) }
+    DisposableEffect(Unit) { onDispose { speech.release() } }
+    var heard by remember { mutableStateOf("") }
+    var finishing by remember { mutableStateOf(false) }
+    var pressedAt by remember { mutableStateOf(0L) }
+    var lastRamble by remember { mutableStateOf("") }
+
+    fun note(text: String) = scope.launch {
+        snackbar.currentSnackbarData?.dismiss()
+        snackbar.showSnackbar(text, duration = SnackbarDuration.Short)
+    }
+
+    fun finishHold() {
+        if (!finishing) return
+        finishing = false
+        if (heard.isNotBlank()) { lastRamble = heard.trim(); rambleText = lastRamble }
+        else note("I didn't catch anything. Hold the mic while you talk.")
+    }
+    speech.onText = { heard = it }
+    speech.onFinal = { finishHold() }
+    speech.onProblem = { finishing = false; note(it) }
+
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        note(if (granted) "Ready. Hold the mic while you talk." else "Allow the microphone in Settings to talk to Tick.")
+    }
+
+    fun holdStart(): Boolean {
+        if (finishing) return false
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askMic.launch(Manifest.permission.RECORD_AUDIO)
+            return false
+        }
+        heard = ""
+        pressedAt = System.currentTimeMillis()
+        speech.start("")
+        return true
+    }
+
+    fun holdEnd() {
+        if (!speech.listening) return
+        if (System.currentTimeMillis() - pressedAt < 400) {
+            speech.release()
+            note("Hold the mic while you talk, then let go.")
+            return
+        }
+        finishing = true
+        speech.stop()
+        scope.launch { delay(2000); finishHold() }
+    }
 
     LaunchedEffect(launch) {
         when (launch) {
-            Launch.NewTask -> { openId = null; ramble = false; newTask = true }
-            is Launch.OpenTask -> { ramble = false; newTask = false; openId = launch.id }
+            Launch.NewTask -> { openId = null; rambleText = null; newTask = true }
+            is Launch.OpenTask -> { rambleText = null; newTask = false; openId = launch.id }
             null -> {}
         }
         if (launch != null) onLaunchHandled()
@@ -108,7 +168,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                             onNewTask = { newTask = true },
                             onNewList = { newList = true },
                             onColours = { colours = true },
-                            onRamble = { ramble = true },
+                            micListening = speech.listening,
+                            micLevel = speech.level,
+                            onHoldStart = ::holdStart,
+                            onHoldEnd = ::holdEnd,
                         )
                     } else {
                         DetailScreen(
@@ -126,16 +189,27 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
             }
 
             AnimatedVisibility(
-                visible = ramble,
+                visible = speech.listening || finishing,
+                enter = fadeIn(tween(180)) + scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.96f),
+                exit = fadeOut(tween(200)),
+            ) {
+                ListeningOverlay(heard = heard, level = speech.level, finishing = finishing, onDevice = speech.onDevice)
+            }
+
+            AnimatedVisibility(
+                visible = rambleText != null,
                 enter = slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200)),
                 exit = slideOutVertically(tween(300, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200)),
             ) {
+                // Keep the last words on screen while the review slides away.
+                val text = rambleText ?: lastRamble
                 RambleScreen(
                     vm = vm,
                     lists = lists,
-                    onClose = { ramble = false },
+                    heard = text,
+                    onClose = { rambleText = null },
                     onAdded = { n ->
-                        ramble = false
+                        rambleText = null
                         vm.setFilter(Filter.All)
                         scope.launch { snackbar.showSnackbar(if (n == 1) "1 task added" else "$n tasks added") }
                     },

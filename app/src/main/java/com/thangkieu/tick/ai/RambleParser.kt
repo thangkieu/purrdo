@@ -134,12 +134,29 @@ object RambleParser {
         }
         title = title.trim().trimEnd(',', '-', ' ')
         title = title.replace(Regex("\\s+(?:by|on|at|before|for)$", RegexOption.IGNORE_CASE), "").trim()
+        // "… in personal", "… to the Work list": take the list and drop those words from the title.
+        var namedList: String? = null
+        for (name in listNames.sortedByDescending { it.length }) {
+            val n = Regex.escape(name)
+            val r = Regex(
+                "\\s*\\b(?:(?:in|to|on|for|into|under|add to)\\s+(?:the\\s+|my\\s+)?$n(?:\\s+list)?|$n\\s+list)\\b",
+                RegexOption.IGNORE_CASE,
+            )
+            val m = r.find(title) ?: continue
+            val rest = title.removeRange(m.range).replace(Regex("\\s{2,}"), " ").trim().trimEnd(',', '-', ' ')
+            if (rest.length >= 3) {
+                title = rest
+                namedList = name
+                break
+            }
+        }
         if (title.length < 3 || fillers.contains(title.lowercase())) return null
         title = title.replaceFirstChar { it.uppercase() }
         if (date == null && minute != null) date = today
 
         val words = title.lowercase().split(Regex("[^a-z']+")).toSet()
-        val list = listNames.firstOrNull { name -> title.lowercase().contains(name.lowercase()) }
+        val list = namedList
+            ?: listNames.firstOrNull { name -> Regex("\\b${Regex.escape(name.lowercase())}\\b").containsMatchIn(title.lowercase()) }
             ?: listNames.firstOrNull { it.equals("Groceries", true) || it.equals("Shopping", true) }?.takeIf { words.any { w -> w in groceryWords } }
             ?: listNames.firstOrNull { it.equals("Work", true) }?.takeIf { words.any { w -> w in workWords } }
 

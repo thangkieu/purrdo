@@ -126,7 +126,10 @@ fun TaskListScreen(
     onNewTask: () -> Unit,
     onNewList: () -> Unit,
     onColours: () -> Unit,
-    onRamble: () -> Unit,
+    micListening: Boolean,
+    micLevel: Float,
+    onHoldStart: () -> Boolean,
+    onHoldEnd: () -> Unit,
 ) {
     val today = LocalDate.now()
     val (open, done) = remember(tasks, filter, today) { visibleTasks(tasks, filter, today) }
@@ -141,9 +144,7 @@ fun TaskListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalIconButton(onClick = onRamble, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(18.dp)) {
-                    Icon(TickIcons.Mic, contentDescription = "Ramble: talk and turn it into tasks")
-                }
+                HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd)
                 ExtendedFloatingActionButton(
                     onClick = onNewTask,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },

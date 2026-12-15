@@ -187,8 +187,15 @@ fun NewTaskSheet(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
                 singleLine = true,
+                trailingIcon = {
+                    val ready = text.isNotBlank()
+                    val sendScale by animateFloatAsState(if (ready) 1f else 0.8f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "send")
+                    FilledIconButton(onClick = { submit() }, enabled = ready, modifier = Modifier.padding(end = 6.dp).size(44.dp).scale(sendScale)) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Add task", modifier = Modifier.size(20.dp))
+                    }
+                },
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     PickChip(
                         icon = { Icon(Icons.Filled.DateRange, contentDescription = "Date", Modifier.size(18.dp)) },
@@ -234,12 +241,6 @@ fun NewTaskSheet(
                             }
                         }
                     }
-                }
-                Spacer(Modifier.weight(1f))
-                val ready = text.isNotBlank()
-                val sendScale by animateFloatAsState(if (ready) 1f else 0.85f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "send")
-                FilledIconButton(onClick = { submit() }, enabled = ready, modifier = Modifier.size(48.dp).scale(sendScale)) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Add task")
                 }
             }
             AnimatedVisibility(

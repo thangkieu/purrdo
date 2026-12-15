@@ -2,6 +2,8 @@
 
 package com.thangkieu.tick.ui
 
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -69,7 +71,14 @@ import com.thangkieu.tick.data.TaskEntity
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 
-private val offsets = listOf(0 to "On time", 10 to "10 min before", 60 to "1 hour before", 1440 to "1 day before")
+private val offsets = listOf(0 to "On time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
+
+private fun offsetText(min: Int): String = when (min) {
+    0 -> "on time"
+    10 -> "10 minutes before"
+    60 -> "1 hour before"
+    else -> "1 day before"
+}
 
 /** The task page. It grows out of the task's card in the list and shrinks back into it. */
 @Composable
@@ -189,7 +198,7 @@ fun DetailScreen(
                             when {
                                 draft.dueDate == null -> "Pick a date first"
                                 !draft.remind -> "Off"
-                                else -> "Notifies you " + offsets.first { it.first == draft.remindOffset || it == offsets.last() }.second.lowercase()
+                                else -> "Notifies you " + offsetText(draft.remindOffset)
                             },
                             onClick = { if (draft.dueDate != null) draft = draft.copy(remind = !draft.remind) },
                         ) {
@@ -205,13 +214,22 @@ fun DetailScreen(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {
-                            FlowRow(
-                                Modifier.padding(start = 56.dp, end = 16.dp, bottom = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                offsets.forEach { (min, label) ->
-                                    FilterChip(draft.remindOffset == min, { draft = draft.copy(remindOffset = min) }, { Text(label) }, colors = chipColors())
+                            // Short labels and no extra touch padding keep the four choices on one tight row.
+                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                                FlowRow(
+                                    Modifier.padding(start = 56.dp, end = 16.dp, bottom = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    offsets.forEach { (min, label) ->
+                                        FilterChip(
+                                            draft.remindOffset == min,
+                                            { draft = draft.copy(remindOffset = min) },
+                                            { Text(label) },
+                                            colors = chipColors(),
+                                            modifier = Modifier.height(34.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
