@@ -116,7 +116,7 @@ fun AdjustPhotoScreen(
             ) {
                 DimControl(dim, onChange = { dim = it })
                 if (canBlur) {
-                    BlurControl(blur) { blur = it }
+                    BlurControl(blur, onChange = { blur = it })
                 }
                 Spacer(Modifier.height(4.dp))
                 Button(
