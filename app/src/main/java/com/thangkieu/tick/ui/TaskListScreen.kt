@@ -664,15 +664,17 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
         filter == Filter.Upcoming -> "Nothing planned ahead. Tap New task, or hold the mic and talk."
         else -> "Tap New task, or hold the mic and talk."
     }
-    // On the see-through card the words get a soft glow so they read on any photo.
-    val glow = behind?.let { Shadow(if (it.dark) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.85f), Offset.Zero, 12f) }
+    // On your photo the words take the same colour as the date and title up top (white on dark), with no glow.
+    val ink = if (behind != null) LocalHeaderInk.current else null
+    val titleInk = ink?.main ?: MaterialTheme.colorScheme.onSurface
+    val lineInk = ink?.soft ?: MaterialTheme.colorScheme.onSurfaceVariant
     val words: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().then(inner), horizontalAlignment = Alignment.CenterHorizontally) {
             PlayCat(Modifier.width(190.dp).aspectRatio(840f / 649f))
             Spacer(Modifier.height(8.dp))
-            Text(title, style = MaterialTheme.typography.titleLarge.copy(shadow = glow), color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+            Text(title, style = MaterialTheme.typography.titleLarge, color = titleInk, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
-            Text(line, style = MaterialTheme.typography.bodyMedium.copy(shadow = glow), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            Text(line, style = MaterialTheme.typography.bodyMedium, color = lineInk, textAlign = TextAlign.Center)
         }
     }
     Box(modifier.fillMaxWidth().padding(top = 40.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
