@@ -356,7 +356,7 @@ fun ColourSheet(
     photo: ImageBitmap? = null,
     onBackdrop: (Backdrop) -> Unit = {},
     onDim: (Float) -> Unit = {},
-    onBlur: (Boolean) -> Unit = {},
+    onBlur: (Float) -> Unit = {},
     onFalling: (FallingEffect) -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onAdjustPhoto: () -> Unit = {},
@@ -447,7 +447,10 @@ fun ColourSheet(
                 var dim by remember(settings.dim) { mutableFloatStateOf(settings.dim) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DimControl(dim, onChange = { dim = it }, onDone = { onDim(dim) })
-                    if (canBlur && settings.backdrop == Backdrop.Photo) BlurControl(settings.blur, onBlur)
+                    if (canBlur && settings.backdrop == Backdrop.Photo) {
+                        var blur by remember(settings.blur) { mutableFloatStateOf(settings.blur) }
+                        BlurControl(blur, onChange = { blur = it }, onDone = { onBlur(blur) })
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

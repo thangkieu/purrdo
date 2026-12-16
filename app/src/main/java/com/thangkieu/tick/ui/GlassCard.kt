@@ -1,6 +1,9 @@
 package com.thangkieu.tick.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -28,6 +33,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
@@ -112,8 +118,8 @@ private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
     }
 }
 
-/** How strong the tint is: Solid for task cards and buttons, Airy for the see-through empty-list card. */
-enum class GlassTint { Solid, Airy }
+/** How strong the tint is: Solid for task cards, Firm for buttons not picked, Airy for the see-through empty-list card. */
+enum class GlassTint { Solid, Firm, Airy }
 
 /**
  * Frosted glass behind anything: the blurred photo exactly as it sits behind this spot, the screen's wash,
@@ -127,6 +133,7 @@ fun Modifier.glass(behind: PhotoBehind, shape: Shape, tint: GlassTint = GlassTin
     val alpha = when {
         behind.frost == null -> if (behind.dark) 0.62f else 0.7f
         tint == GlassTint.Airy -> if (behind.dark) 0.30f else 0.25f
+        tint == GlassTint.Firm -> if (behind.dark) 0.62f else 0.82f
         behind.dark -> 0.42f
         else -> 0.5f
     }
@@ -163,17 +170,6 @@ fun Modifier.glass(behind: PhotoBehind, shape: Shape, tint: GlassTint = GlassTin
                     // The screen's own wash, so the glass matches what is around it.
                     val wash = if (behind.dark) Color.Black else Color.White
                     drawRect(wash.copy(alpha = behind.dim.coerceIn(0f, 0.85f)))
-                    val fadeEnd = rh * 0.32f
-                    if (pos.y < fadeEnd) {
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to wash.copy(alpha = if (behind.dark) 0.35f else 0.5f),
-                                1f to Color.Transparent,
-                                startY = -pos.y,
-                                endY = fadeEnd - pos.y,
-                            ),
-                        )
-                    }
                 }
                 drawRect(color.copy(alpha = alpha))
             }
@@ -185,4 +181,62 @@ fun Modifier.glass(behind: PhotoBehind, shape: Shape, tint: GlassTint = GlassTin
 @Composable
 fun GlassCard(behind: PhotoBehind, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(modifier.glass(behind, RoundedCornerShape(28.dp), GlassTint.Airy), content = content)
+}
+
+/**
+ * The blurred band behind the status bar and header: the blurred photo as it sits there, your Dim,
+ * then a light tint (or a dark one when [darkTop]). Fully there for the top half, then it fades out
+ * by its bottom edge, just above the list buttons. It is its own blur, whatever your photo's blur is.
+ */
+@Composable
+fun TopBand(behind: PhotoBehind, darkTop: Boolean, modifier: Modifier = Modifier) {
+    var pos by remember { mutableStateOf(Offset.Zero) }
+    var root by remember { mutableStateOf(IntSize.Zero) }
+    val tintAlpha by animateFloatAsState(if (behind.frost == null) 0.75f else if (darkTop) 0.45f else 0.5f, label = "bandTint")
+    val tint by animateColorAsState(if (darkTop) Color(0xFF0C0A12) else Color.White, tween(400), label = "bandColor")
+    Box(
+        modifier
+            .onGloballyPositioned { c ->
+                pos = c.positionInRoot()
+                var r = c
+                while (r.parentLayoutCoordinates != null) r = r.parentLayoutCoordinates!!
+                root = r.size
+            }
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawBehind {
+                val img = behind.frost
+                if (img != null && root.width > 0 && root.height > 0) {
+                    val rw = root.width.toFloat()
+                    val rh = root.height.toFloat()
+                    val k = max(rw / behind.photo.width, rh / behind.photo.height) * behind.scale
+                    val dw = behind.photo.width * k
+                    val dh = behind.photo.height * k
+                    val left = rw / 2f + behind.x * rw - dw / 2f - pos.x
+                    val top = rh / 2f + behind.y * rh - dh / 2f - pos.y
+                    drawImage(
+                        img,
+                        srcOffset = IntOffset.Zero,
+                        srcSize = IntSize(img.width, img.height),
+                        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+                        dstSize = IntSize(dw.roundToInt(), dh.roundToInt()),
+                        filterQuality = FilterQuality.Medium,
+                    )
+                    val wash = if (behind.dark) Color.Black else Color.White
+                    drawRect(wash.copy(alpha = behind.dim.coerceIn(0f, 0.85f)))
+                }
+                drawRect(tint.copy(alpha = tintAlpha))
+                // Keep it solid for the top half, then fade it out smoothly to nothing at the bottom.
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black,
+                        0.5f to Color.Black,
+                        0.65f to Color.Black.copy(alpha = 0.84f),
+                        0.8f to Color.Black.copy(alpha = 0.4f),
+                        0.92f to Color.Black.copy(alpha = 0.1f),
+                        1f to Color.Transparent,
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+            },
+    )
 }

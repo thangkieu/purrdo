@@ -86,9 +86,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setShowCompleted(on: Boolean) = viewModelScope.launch { repo.settingsStore.setShowCompleted(on) }
 
-    fun setBlur(on: Boolean) = viewModelScope.launch { repo.settingsStore.setBlur(on) }
+    fun setBlur(level: Float) = viewModelScope.launch { repo.settingsStore.setBlur(level) }
 
-    fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Boolean, stamp: Long?) =
+    fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Float, stamp: Long?) =
         viewModelScope.launch { repo.settingsStore.setPhoto(scale, x, y, dim, blur, stamp) }
 
     fun checkAi() = viewModelScope.launch {

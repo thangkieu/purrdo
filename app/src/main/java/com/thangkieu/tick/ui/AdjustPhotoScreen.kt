@@ -57,17 +57,17 @@ fun AdjustPhotoScreen(
     initialX: Float,
     initialY: Float,
     initialDim: Float,
-    initialBlur: Boolean,
+    initialBlur: Float,
     onChooseAnother: () -> Unit,
     onCancel: () -> Unit,
-    onUse: (scale: Float, x: Float, y: Float, dim: Float, blur: Boolean) -> Unit,
+    onUse: (scale: Float, x: Float, y: Float, dim: Float, blur: Float) -> Unit,
 ) {
     BackHandler(onBack = onCancel)
     var scale by remember(photo) { mutableFloatStateOf(initialScale) }
     var x by remember(photo) { mutableFloatStateOf(initialX) }
     var y by remember(photo) { mutableFloatStateOf(initialY) }
     var dim by remember { mutableFloatStateOf(initialDim) }
-    var blur by remember { mutableStateOf(initialBlur) }
+    var blur by remember { mutableFloatStateOf(initialBlur) }
     val config = LocalConfiguration.current
     val screenRatio = config.screenWidthDp.toFloat() / config.screenHeightDp.coerceAtLeast(1)
 
@@ -162,13 +162,21 @@ fun DimControl(dim: Float, onChange: (Float) -> Unit, onDone: () -> Unit = {}) {
     }
 }
 
+/** Names for the four blur steps. */
+fun blurName(level: Float): String = when ((level * 3f).roundToInt()) {
+    0 -> "Off"
+    1 -> "Light"
+    2 -> "Medium"
+    else -> "Strong"
+}
+
 @Composable
-fun BlurControl(blur: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Soften (blur)", style = MaterialTheme.typography.titleMedium)
-            Text("Keeps busy photos easy to read", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun BlurControl(blur: Float, onChange: (Float) -> Unit, onDone: () -> Unit = {}) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Blur", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(blurName(blur), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = blur, onCheckedChange = onChange)
+        Slider(value = blur, onValueChange = onChange, onValueChangeFinished = onDone, valueRange = 0f..1f, steps = 2)
     }
 }

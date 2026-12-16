@@ -46,16 +46,21 @@ val LocalHasBackdrop = compositionLocalOf { false }
 /** True when something is drawn behind the screens (a background or a falling effect), so the list lets it show. */
 val LocalSeeThrough = compositionLocalOf { false }
 
-/** Colours for the date, title and icons at the top, picked from how bright the photo behind them is. */
-data class HeaderInk(val main: Color, val soft: Color, val halo: Color)
+/**
+ * Colours for the date, title and icons at the top, picked from the photo behind them.
+ * [darkTop] means the photo is dark there, so the blurred band at the top is dark and the
+ * text, icons and the phone's status bar icons are white.
+ */
+data class HeaderInk(val main: Color, val soft: Color, val halo: Color, val darkTop: Boolean)
 
 /** Null means the header uses the theme's own colours (no photo, or not measured yet). */
 val LocalHeaderInk = compositionLocalOf<HeaderInk?> { null }
 
-private val DarkInk = HeaderInk(Color(0xFF141218), Color(0xFF34313A), Color.White.copy(alpha = 0.6f))
-private val LightInk = HeaderInk(Color.White, Color(0xFFF1EEF5), Color.Black.copy(alpha = 0.5f))
+// The blurred band does the work a glow used to, so there is no halo.
+private val DarkInk = HeaderInk(Color(0xFF141218), Color(0xFF34313A), Color.Transparent, darkTop = false)
+private val LightInk = HeaderInk(Color.White, Color(0xFFF1EEF5), Color.Transparent, darkTop = true)
 
-/** Light text when the top of the photo (with its wash) is dark, dark text when it is light. */
+/** White text on a dark band when the photo is dark behind the header, dark text on a light band otherwise. */
 @Composable
 fun rememberHeaderInk(settings: AppSettings, dark: Boolean, photo: ImageBitmap?): HeaderInk? {
     if (settings.backdrop != Backdrop.Photo || photo == null) return null
@@ -72,12 +77,22 @@ fun rememberHeaderInk(settings: AppSettings, dark: Boolean, photo: ImageBitmap?)
     return if (l < HEADER_SWITCH) LightInk else DarkInk
 }
 
-/** Where white and near-black text read about equally well. */
+/** Below this, even the brightest part behind the header is dark, so the band goes dark. */
 const val HEADER_SWITCH = 0.2f
 
+/** Parts of the screen (left, top, right, bottom as parts of its width and height) where the header's things sit. */
+private val HeaderSpots = listOf(
+    floatArrayOf(0.04f, 0.00f, 0.96f, 0.045f), // status bar icons
+    floatArrayOf(0.04f, 0.045f, 0.72f, 0.10f), // date
+    floatArrayOf(0.82f, 0.045f, 0.98f, 0.10f), // settings icon
+    floatArrayOf(0.04f, 0.10f, 0.62f, 0.165f), // title
+)
+
 /**
- * Average brightness (0 dark to 1 light) of the top of the screen, where the date and title sit,
- * as the photo is drawn: cropped to the screen, zoomed and moved, then washed by [Scrim].
+ * How bright the photo is (0 dark to 1 light) right behind the status bar, date, settings icon and title,
+ * as it is drawn: cropped to the screen, zoomed, moved, then washed by your Dim. Each spot is averaged
+ * on its own (the band blurs it) and the brightest spot counts, so a photo that is dark on one side
+ * and bright on the other keeps the light band, where dark text reads on both.
  */
 fun headerLuminance(bmp: Bitmap, screenAspect: Float, scale: Float, x: Float, y: Float, dim: Float, dark: Boolean): Float {
     val iw = bmp.width.toFloat()
@@ -89,33 +104,31 @@ fun headerLuminance(bmp: Bitmap, screenAspect: Float, scale: Float, x: Float, y:
     val s = scale.coerceAtLeast(0.1f)
     val tint = if (dark) 0f else 1f
     val wash = dim.coerceIn(0f, 0.85f)
-    val topWash = if (dark) 0.35f else 0.5f
-    var sum = 0.0
-    var n = 0
-    val cols = 16
-    val rows = 8
-    for (j in 0 until rows) for (i in 0 until cols) {
-        val sx = (i + 0.5f) / cols
-        val sy = 0.02f + (j + 0.5f) / rows * 0.26f
-        val u = 0.5f + (sx - 0.5f - x) / s
-        val v = 0.5f + (sy - 0.5f - y) / s
-        val px = (iw / 2f + (u - 0.5f) * sw / k).toInt().coerceIn(0, bmp.width - 1)
-        val py = (ih / 2f + (v - 0.5f) * sh / k).toInt().coerceIn(0, bmp.height - 1)
-        val c = bmp.getPixel(px, py)
-        val g = (topWash * (1f - sy / 0.32f)).coerceIn(0f, 1f)
-        fun ch(raw: Int): Float {
-            var f = raw / 255f
-            f = f * (1f - wash) + tint * wash
-            f = f * (1f - g) + tint * g
-            return if (f <= 0.04045f) f / 12.92f else ((f + 0.055f) / 1.055f).pow(2.4f)
-        }
-        val r = ch((c shr 16) and 0xFF)
-        val gg = ch((c shr 8) and 0xFF)
-        val b = ch(c and 0xFF)
-        sum += 0.2126f * r + 0.7152f * gg + 0.0722f * b
-        n++
+    fun ch(raw: Int): Float {
+        var f = raw / 255f
+        f = f * (1f - wash) + tint * wash
+        return if (f <= 0.04045f) f / 12.92f else ((f + 0.055f) / 1.055f).pow(2.4f)
     }
-    return (sum / n).toFloat()
+    var brightest = 0f
+    for (spot in HeaderSpots) {
+        var sum = 0.0
+        var n = 0
+        val cols = 10
+        val rows = 4
+        for (j in 0 until rows) for (i in 0 until cols) {
+            val sx = spot[0] + (i + 0.5f) / cols * (spot[2] - spot[0])
+            val sy = spot[1] + (j + 0.5f) / rows * (spot[3] - spot[1])
+            val u = 0.5f + (sx - 0.5f - x) / s
+            val v = 0.5f + (sy - 0.5f - y) / s
+            val px = (iw / 2f + (u - 0.5f) * sw / k).toInt().coerceIn(0, bmp.width - 1)
+            val py = (ih / 2f + (v - 0.5f) * sh / k).toInt().coerceIn(0, bmp.height - 1)
+            val c = bmp.getPixel(px, py)
+            sum += 0.2126f * ch((c shr 16) and 0xFF) + 0.7152f * ch((c shr 8) and 0xFF) + 0.0722f * ch(c and 0xFF)
+            n++
+        }
+        brightest = max(brightest, (sum / n).toFloat())
+    }
+    return brightest
 }
 
 /** Blur needs Android 12 or newer. */
@@ -198,19 +211,19 @@ fun BackdropLayer(settings: AppSettings, dark: Boolean, photo: ImageBitmap?, mod
             }
             else -> Canvas(Modifier.fillMaxSize()) { drawBuiltIn(settings.backdrop, dark) }
         }
-        Scrim(settings.dim, dark)
+        Scrim(settings.dim, dark, topFade = settings.backdrop != Backdrop.Photo)
     }
 }
 
 @Composable
-fun PhotoView(photo: ImageBitmap, scale: Float, x: Float, y: Float, blur: Boolean, modifier: Modifier = Modifier) {
+fun PhotoView(photo: ImageBitmap, scale: Float, x: Float, y: Float, blur: Float, modifier: Modifier = Modifier) {
     Image(
         bitmap = photo,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier
             .fillMaxSize()
-            .then(if (blur && canBlur) Modifier.blur(22.dp) else Modifier)
+            .then(if (blur > 0.01f && canBlur) Modifier.blur((36f * blur).dp) else Modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -222,11 +235,11 @@ fun PhotoView(photo: ImageBitmap, scale: Float, x: Float, y: Float, blur: Boolea
 
 /** A wash over the picture: [dim] all over, a little more at the top behind the title. */
 @Composable
-fun Scrim(dim: Float, dark: Boolean, modifier: Modifier = Modifier) {
+fun Scrim(dim: Float, dark: Boolean, modifier: Modifier = Modifier, topFade: Boolean = true) {
     val tint = if (dark) Color.Black else Color.White
     Canvas(modifier.fillMaxSize()) {
         drawRect(tint.copy(alpha = dim.coerceIn(0f, 0.85f)))
-        drawRect(
+        if (topFade) drawRect(
             Brush.verticalGradient(0f to tint.copy(alpha = if (dark) 0.35f else 0.5f), 1f to Color.Transparent, endY = size.height * 0.32f),
             size = Size(size.width, size.height * 0.32f),
         )

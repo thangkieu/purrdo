@@ -295,12 +295,13 @@ fun DetailScreen(
 
     if (pickDate) {
         DateDialog(draft.dueDate?.let { LocalDate.ofEpochDay(it) } ?: today, onDismiss = { pickDate = false }) {
-            draft = draft.copy(dueDate = it.toEpochDay()); pickDate = false
+            // Picking a day turns the reminder on (9 AM when there's no time); removing the day turns it off.
+            draft = draft.copy(dueDate = it.toEpochDay(), remind = true); pickDate = false
         }
     }
     if (pickTime) {
         TimeDialog(draft.dueMinute ?: (9 * 60), onDismiss = { pickTime = false }) {
-            draft = draft.copy(dueMinute = it, dueDate = draft.dueDate ?: today.toEpochDay()); pickTime = false
+            draft = draft.copy(dueMinute = it, dueDate = draft.dueDate ?: today.toEpochDay(), remind = true); pickTime = false
         }
     }
 }

@@ -69,9 +69,15 @@ sealed interface Launch {
     data class OpenTask(val id: Long) : Launch
 }
 
+/** Tells the activity which status bar icons to use: true for white, false for dark, null to follow the theme. */
+@Composable
+private fun TickRootStatusIcons(whiteIcons: Boolean?, onStatusIcons: (Boolean?) -> Unit) {
+    LaunchedEffect(whiteIcons) { onStatusIcons(whiteIcons) }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
+fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, onStatusIcons: (Boolean?) -> Unit = {}) {
     val tasks by vm.tasks.collectAsState()
     val lists by vm.lists.collectAsState()
     val settings by vm.settings.collectAsState()
@@ -215,6 +221,15 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     val falling = s.falling != FallingEffect.Off
     TickTheme(s) {
       val headerInk = rememberHeaderInk(s, dark, savedPhoto)
+      // Over your photo the status bar icons match the band at the top; the photo screen is dark, so white there.
+      TickRootStatusIcons(
+          whiteIcons = when {
+              adjusting -> true
+              openId == null && headerInk != null -> headerInk.darkTop
+              else -> null
+          },
+          onStatusIcons = onStatusIcons,
+      )
       val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark, frost) } else null
       CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind) {
         Box(Modifier.fillMaxSize()) {

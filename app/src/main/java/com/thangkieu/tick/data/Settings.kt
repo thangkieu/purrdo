@@ -76,7 +76,8 @@ data class AppSettings(
     val backdrop: Backdrop = Backdrop.None,
     /** How much the background is washed out, 0 to 0.7. */
     val dim: Float = 0.3f,
-    val blur: Boolean = false,
+    /** How soft your photo is: 0 off, 1/3 light, 2/3 medium, 1 strong. */
+    val blur: Float = 0f,
     /** Your photo's zoom (1 = fill the screen) and how far it is moved, as parts of the screen size. */
     val photoScale: Float = 1f,
     val photoX: Float = 0f,
@@ -102,6 +103,7 @@ class SettingsStore(private val context: Context) {
     private val backdropKey = stringPreferencesKey("backdrop")
     private val dimKey = floatPreferencesKey("backdrop_dim")
     private val blurKey = booleanPreferencesKey("backdrop_blur")
+    private val blurLevelKey = floatPreferencesKey("backdrop_blur_level")
     private val photoScaleKey = floatPreferencesKey("photo_scale")
     private val photoXKey = floatPreferencesKey("photo_x")
     private val photoYKey = floatPreferencesKey("photo_y")
@@ -117,7 +119,8 @@ class SettingsStore(private val context: Context) {
             confirmDelete = it[confirmDeleteKey] ?: true,
             backdrop = Backdrop.from(it[backdropKey]),
             dim = it[dimKey] ?: 0.3f,
-            blur = it[blurKey] ?: false,
+            // Before the slider, blur was on or off; on becomes Medium.
+            blur = it[blurLevelKey] ?: if (it[blurKey] == true) BLUR_MEDIUM else 0f,
             photoScale = it[photoScaleKey] ?: 1f,
             photoX = it[photoXKey] ?: 0f,
             photoY = it[photoYKey] ?: 0f,
@@ -161,20 +164,23 @@ class SettingsStore(private val context: Context) {
         context.settingsStore.edit { it[showCompletedKey] = on }
     }
 
-    suspend fun setBlur(on: Boolean) {
-        context.settingsStore.edit { it[blurKey] = on }
+    suspend fun setBlur(level: Float) {
+        context.settingsStore.edit { it[blurLevelKey] = level.coerceIn(0f, 1f) }
     }
 
     /** Saves the photo's fit and look, and switches the background to it. */
-    suspend fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Boolean, stamp: Long?) {
+    suspend fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Float, stamp: Long?) {
         context.settingsStore.edit {
             it[photoScaleKey] = scale
             it[photoXKey] = x
             it[photoYKey] = y
             it[dimKey] = dim.coerceIn(0f, 0.7f)
-            it[blurKey] = blur
+            it[blurLevelKey] = blur.coerceIn(0f, 1f)
             if (stamp != null) it[photoStampKey] = stamp
             it[backdropKey] = Backdrop.Photo.name
         }
     }
 }
+
+/** The blur slider's middle-high step; what an old "blur on" becomes. */
+const val BLUR_MEDIUM = 2f / 3f

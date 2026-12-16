@@ -24,6 +24,11 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import kotlin.math.roundToInt
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -197,8 +202,22 @@ fun TaskListScreen(
             }
         },
     ) { padding ->
+        val behind = LocalPhotoBehind.current
+        val headerInk = LocalHeaderInk.current
+        // Where the header ends on screen, so the blurred band behind it fades out just above the buttons.
+        var bandBottom by remember { mutableIntStateOf(0) }
+        Box(Modifier.fillMaxSize()) {
+        if (behind != null && bandBottom > 0) {
+            TopBand(
+                behind,
+                darkTop = headerInk?.darkTop == true,
+                modifier = Modifier.fillMaxWidth().height(with(LocalDensity.current) { bandBottom.toDp() + 6.dp }),
+            )
+        }
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            Header(filter, lists, open.size, done.size, onColours, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
+            Box(Modifier.onGloballyPositioned { bandBottom = it.boundsInRoot().bottom.roundToInt() }) {
+                Header(filter, lists, open.size, done.size, onColours, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
+            }
             FilterRow(filter, lists, tasks, today, onFilter, onNewList)
             Spacer(Modifier.height(4.dp))
             LazyColumn(
@@ -251,6 +270,7 @@ fun TaskListScreen(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -351,8 +371,11 @@ private fun FilterRow(
         overBackdrop -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f)
         else -> Color.Transparent
     }
+    // Over your photo in light mode, labels on buttons not picked are a firm near-black so shadows don't swallow them.
+    val chipInk = if (behind != null && !behind.dark) Color(0xFF2B2930) else Color.Unspecified
     val colors = FilterChipDefaults.filterChipColors(
         containerColor = chipBg,
+        labelColor = if (chipInk != Color.Unspecified) chipInk else MaterialTheme.colorScheme.onSurfaceVariant,
         selectedContainerColor = MaterialTheme.colorScheme.primary,
         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
@@ -360,7 +383,7 @@ private fun FilterRow(
     val chipShape = RoundedCornerShape(16.dp)
     val chipMod = Modifier.height(44.dp)
     // Over your photo, chips that aren't picked are frosted glass with no outline of their own.
-    val glassMod: (Boolean) -> Modifier = { selected -> if (behind != null && !selected) Modifier.glass(behind, chipShape) else Modifier }
+    val glassMod: (Boolean) -> Modifier = { selected -> if (behind != null && !selected) Modifier.glass(behind, chipShape, GlassTint.Firm) else Modifier }
     val border: @Composable (Boolean) -> androidx.compose.foundation.BorderStroke? = { selected ->
         if (behind != null) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selected)
     }
@@ -396,7 +419,10 @@ private fun FilterRow(
                 label = { label("New list") },
                 leadingIcon = { lead { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp)) } },
                 shape = chipShape,
-                colors = AssistChipDefaults.assistChipColors(containerColor = chipBg),
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = chipBg,
+                    labelColor = if (chipInk != Color.Unspecified) chipInk else MaterialTheme.colorScheme.onSurface,
+                ),
                 border = if (behind != null) null else AssistChipDefaults.assistChipBorder(enabled = true),
                 modifier = chipMod.then(glassMod(false)),
             )
