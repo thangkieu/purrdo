@@ -1,6 +1,11 @@
 package com.thangkieu.tick.ui
 
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -171,6 +176,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
 
     val savedPhoto by rememberBackdropPhoto(settings?.photoStamp ?: 0L)
     val frost by rememberFrost(savedPhoto)
+    var bandBottom by remember { mutableIntStateOf(0) }
     val pendingPhoto by produceState<ImageBitmap?>(null, pendingStamp, adjustingNew) {
         value = if (adjustingNew && pendingStamp != 0L) BackdropPhoto.load(BackdropPhoto.pendingFile(context)) else null
     }
@@ -236,6 +242,18 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             if (hasBackdrop || falling) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     if (hasBackdrop) BackdropLayer(s, dark, savedPhoto)
+                    // The blurred band behind the header sits under the falling petals and snow, on the list screen only.
+                    if (photoBehind != null && bandBottom > 0) {
+                        val bandAlpha by animateFloatAsState(if (openId == null) 1f else 0f, tween(300), label = "bandAlpha")
+                        TopBand(
+                            photoBehind,
+                            darkTop = headerInk?.darkTop == true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(with(LocalDensity.current) { bandBottom.toDp() + 6.dp })
+                                .graphicsLayer { alpha = bandAlpha },
+                        )
+                    }
                     FallingLayer(s.falling, dark)
                 }
             }
@@ -270,6 +288,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             micLevel = speech.level,
                             onHoldStart = ::holdStart,
                             onHoldEnd = ::holdEnd,
+                            onBandBottom = { bandBottom = it },
                         )
                     } else {
                         DetailScreen(

@@ -22,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import kotlin.math.roundToInt
@@ -98,6 +99,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
@@ -153,6 +155,7 @@ fun TaskListScreen(
     micLevel: Float,
     onHoldStart: () -> Boolean,
     onHoldEnd: () -> Unit,
+    onBandBottom: (Int) -> Unit = {},
 ) {
     val today = LocalDate.now()
     val (open, done) = remember(tasks, filter, today) { visibleTasks(tasks, filter, today) }
@@ -202,20 +205,10 @@ fun TaskListScreen(
             }
         },
     ) { padding ->
-        val behind = LocalPhotoBehind.current
-        val headerInk = LocalHeaderInk.current
-        // Where the header ends on screen, so the blurred band behind it fades out just above the buttons.
-        var bandBottom by remember { mutableIntStateOf(0) }
+        // Where the header ends on screen, so the blurred band behind it (drawn under the petals) fades out just above the buttons.
         Box(Modifier.fillMaxSize()) {
-        if (behind != null && bandBottom > 0) {
-            TopBand(
-                behind,
-                darkTop = headerInk?.darkTop == true,
-                modifier = Modifier.fillMaxWidth().height(with(LocalDensity.current) { bandBottom.toDp() + 6.dp }),
-            )
-        }
         Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-            Box(Modifier.onGloballyPositioned { bandBottom = it.boundsInRoot().bottom.roundToInt() }) {
+            Box(Modifier.onGloballyPositioned { onBandBottom(it.boundsInRoot().bottom.roundToInt()) }) {
                 Header(filter, lists, open.size, done.size, onColours, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
             }
             FilterRow(filter, lists, tasks, today, onFilter, onNewList)
@@ -607,33 +600,29 @@ private fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit, mod
     val rotation by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f), label = "chevron")
     val over = LocalSeeThrough.current
     val behind = LocalPhotoBehind.current
-    val pill = RoundedCornerShape(14.dp)
-    Row(modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Surface(
-            onClick = onToggle,
-            color = when {
-                behind != null -> Color.Transparent
-                over -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
-                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-            },
-            contentColor = if (behind != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = pill,
-            modifier = if (behind != null) Modifier.glass(behind, pill) else Modifier,
-        ) {
-            Row(
-                Modifier.heightIn(min = 40.dp).padding(start = 10.dp, end = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (open) "Hide completed tasks" else "Show completed tasks",
-                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation },
-                )
-                Spacer(Modifier.width(6.dp))
-                Text("Completed · ", style = MaterialTheme.typography.titleSmall)
-                AnimatedContent(count, label = "doneCount") { Text("$it", style = MaterialTheme.typography.titleSmall) }
-            }
-        }
+    // A quiet line of text, no button around it. Over a photo or backdrop it gets a soft glow so it reads anywhere.
+    val darkGlow = behind?.dark ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
+    val glow = if (over) Shadow(if (darkGlow) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.85f), Offset.Zero, 10f) else null
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (over) 0.9f else 0.75f)
+    val style = MaterialTheme.typography.labelLarge.copy(shadow = glow)
+    Row(
+        modifier
+            .padding(top = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .heightIn(min = 36.dp)
+            .padding(start = 6.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Filled.KeyboardArrowDown,
+            contentDescription = if (open) "Hide completed tasks" else "Show completed tasks",
+            tint = ink,
+            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
+        )
+        Spacer(Modifier.width(4.dp))
+        Text("Completed · ", style = style, color = ink)
+        AnimatedContent(count, label = "doneCount") { Text("$it", style = style, color = ink) }
     }
 }
 
