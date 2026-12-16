@@ -2,9 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "purrdo-site",
   "compatibility_date": "2026-12-16",
-  // Static site only: everything in public/ is served as-is.
-  "assets": {
-    "directory": "./public",
-    "not_found_handling": "404-page"
-  }
+  "assets": { "directory": "./public", "not_found_handling": "404-page" },
+  // Deploying adds this address to the Worker, with its DNS record and certificate.
+  "routes": [{ "pattern": "purrdo.purrspective.uk", "custom_domain": true }]
 }

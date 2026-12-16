@@ -12,8 +12,9 @@ Everything the site serves is in `public/`.
    - Root directory: `website`
    - Build command: leave empty
    - Deploy command: `npx wrangler deploy`
-4. After the first deploy: the Worker > Settings > Domains & Routes > Add > Custom domain >
-   `purrdo.purrspective.uk`. Cloudflare adds the DNS record and certificate.
+4. The address `purrdo.purrspective.uk` is set in `wrangler.jsonc` (`routes`, `custom_domain: true`),
+   so the deploy adds it to the Worker with its DNS record and certificate. If the deploy says the
+   name already has a DNS record, delete that record in the purrspective.uk DNS page and deploy again.
 
 ## Deploy from a computer
 
