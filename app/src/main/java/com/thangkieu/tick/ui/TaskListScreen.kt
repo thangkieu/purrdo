@@ -304,7 +304,8 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 Icon(TickIcons.Tune, contentDescription = "Settings", tint = iconInk)
             }
         }
-        Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Same height on every tab, so switching from Today (with its ring) doesn't make the page jump.
+        Row(Modifier.padding(end = 12.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(
                 targetState = title,
                 transitionSpec = {
