@@ -207,7 +207,8 @@ fun TaskListScreen(
     ) { padding ->
         // Where the header ends on screen, so the blurred band behind it (drawn under the petals) fades out just above the buttons.
         Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+        // The header adds the status bar space itself, so the screen doesn't add it a second time.
+        Column(Modifier.fillMaxSize()) {
             Box(Modifier.onGloballyPositioned { onBandBottom(it.boundsInRoot().bottom.roundToInt()) }) {
                 Header(filter, lists, open.size, done.size, onColours, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
             }
@@ -600,29 +601,35 @@ private fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit, mod
     val rotation by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f), label = "chevron")
     val over = LocalSeeThrough.current
     val behind = LocalPhotoBehind.current
-    // A quiet line of text, no button around it. Over a photo or backdrop it gets a soft glow so it reads anywhere.
-    val darkGlow = behind?.dark ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
-    val glow = if (over) Shadow(if (darkGlow) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.85f), Offset.Zero, 10f) else null
-    val ink = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (over) 0.9f else 0.75f)
-    val style = MaterialTheme.typography.labelLarge.copy(shadow = glow)
-    Row(
-        modifier
-            .padding(top = 6.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
-            .heightIn(min = 36.dp)
-            .padding(start = 6.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            Icons.Filled.KeyboardArrowDown,
-            contentDescription = if (open) "Hide completed tasks" else "Show completed tasks",
-            tint = ink,
-            modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
-        )
-        Spacer(Modifier.width(4.dp))
-        Text("Completed · ", style = style, color = ink)
-        AnimatedContent(count, label = "doneCount") { Text("$it", style = style, color = ink) }
+    val pill = RoundedCornerShape(12.dp)
+    // A small, quiet button: lighter glass or wash than the task cards, smaller muted text.
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Surface(
+            onClick = onToggle,
+            color = when {
+                behind != null -> Color.Transparent
+                over -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.5f)
+                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
+            },
+            contentColor = ink,
+            shape = pill,
+            modifier = if (behind != null) Modifier.glass(behind, pill, GlassTint.Dim) else Modifier,
+        ) {
+            Row(
+                Modifier.heightIn(min = 34.dp).padding(start = 8.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (open) "Hide completed tasks" else "Show completed tasks",
+                    modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation },
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Completed · ", style = MaterialTheme.typography.labelLarge)
+                AnimatedContent(count, label = "doneCount") { Text("$it", style = MaterialTheme.typography.labelLarge) }
+            }
+        }
     }
 }
 
