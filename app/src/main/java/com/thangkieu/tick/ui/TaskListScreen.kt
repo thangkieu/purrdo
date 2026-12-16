@@ -366,11 +366,19 @@ private fun FilterRow(
         overBackdrop -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f)
         else -> Color.Transparent
     }
-    // Over your photo in light mode, labels on buttons not picked are a firm near-black so shadows don't swallow them.
-    val chipInk = if (behind != null && !behind.dark) Color(0xFF2B2930) else Color.Unspecified
+    // Over your photo, buttons not picked are see-through frosted glass like the empty-list card, so their words and
+    // icons take the header's colour (white over a dark photo, near-black over a light one).
+    val headerInk = LocalHeaderInk.current
+    val chipInk = when {
+        behind == null -> Color.Unspecified
+        headerInk != null -> headerInk.main
+        !behind.dark -> Color(0xFF2B2930)
+        else -> Color.Unspecified
+    }
     val colors = FilterChipDefaults.filterChipColors(
         containerColor = chipBg,
         labelColor = if (chipInk != Color.Unspecified) chipInk else MaterialTheme.colorScheme.onSurfaceVariant,
+        iconColor = if (chipInk != Color.Unspecified) chipInk else MaterialTheme.colorScheme.primary,
         selectedContainerColor = MaterialTheme.colorScheme.primary,
         selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
@@ -378,7 +386,7 @@ private fun FilterRow(
     val chipShape = RoundedCornerShape(16.dp)
     val chipMod = Modifier.height(44.dp)
     // Over your photo, chips that aren't picked are frosted glass with no outline of their own.
-    val glassMod: (Boolean) -> Modifier = { selected -> if (behind != null && !selected) Modifier.glass(behind, chipShape, GlassTint.Firm) else Modifier }
+    val glassMod: (Boolean) -> Modifier = { selected -> if (behind != null && !selected) Modifier.glass(behind, chipShape, GlassTint.Airy) else Modifier }
     val border: @Composable (Boolean) -> androidx.compose.foundation.BorderStroke? = { selected ->
         if (behind != null) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selected)
     }
@@ -417,6 +425,7 @@ private fun FilterRow(
                 colors = AssistChipDefaults.assistChipColors(
                     containerColor = chipBg,
                     labelColor = if (chipInk != Color.Unspecified) chipInk else MaterialTheme.colorScheme.onSurface,
+                    leadingIconContentColor = if (chipInk != Color.Unspecified) chipInk else MaterialTheme.colorScheme.primary,
                 ),
                 border = if (behind != null) null else AssistChipDefaults.assistChipBorder(enabled = true),
                 modifier = chipMod.then(glassMod(false)),
