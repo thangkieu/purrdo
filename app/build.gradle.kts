@@ -16,9 +16,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        // A v* tag builds that exact version (v1.0.0 -> 1.0.0); other builds are 1.0.<run number>.
+        // A v* tag builds that exact version (v1.1.0 -> 1.1.0); other builds are 1.1.<run number>.
         versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.matches(Regex("v\\d+(\\.\\d+)*")) }?.removePrefix("v")
-            ?: ("1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
+            ?: ("1.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
     }
 
     // One shared key, kept in the repo, so each new build installs over the last one.
