@@ -381,9 +381,8 @@ private fun ReviewStage(
                 SuggestionRow(
                     k = k,
                     meta = listOfNotNull(
-                        k.s.dueDate?.let { formatDay(it, today) + (k.s.dueMinute?.let { m -> ", " + formatMinute(m) } ?: "") } ?.let { it + (k.s.repeat?.let { r -> ", " + r.short().lowercase() } ?: "") } ?: "No date",
+                        k.s.dueDate?.let { formatDay(it, today) + (k.s.dueMinute?.let { m -> ", " + formatMinute(m) } ?: "") } ?: "No date",
                         k.s.listName,
-                        Priority.label(k.s.priority).takeIf { k.s.priority > 0 }?.let { "$it priority" },
                     ).joinToString(" · "),
                     dot = lists.firstOrNull { it.name.equals(k.s.listName, true) }?.color,
                     modifier = Modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 32.dp.toPx() },
@@ -401,8 +400,10 @@ private fun ReviewStage(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SuggestionRow(k: Kept, meta: String, dot: Int?, modifier: Modifier = Modifier) {
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = { k.keep = !k.keep },
         shape = RoundedCornerShape(20.dp),
@@ -413,11 +414,21 @@ private fun SuggestionRow(k: Kept, meta: String, dot: Int?, modifier: Modifier =
             Checkbox(checked = k.keep, onCheckedChange = { k.keep = it })
             Column(Modifier.weight(1f)) {
                 Text(k.s.title, style = MaterialTheme.typography.bodyLarge)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (dot != null) ListDot(dot)
-                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Same marks as a task in the list: list dot, day and time, then the repeat.
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (dot != null) ListDot(dot, Modifier.align(Alignment.CenterVertically))
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = ink, modifier = Modifier.align(Alignment.CenterVertically))
+                    k.s.repeat?.let { r ->
+                        Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(TickIcons.Repeat, contentDescription = "Repeats", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(r.short(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
             }
+            if (k.s.priority > 0) PriorityFlag(k.s.priority, Modifier.padding(horizontal = 8.dp), size = 16.dp)
         }
     }
 }

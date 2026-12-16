@@ -82,7 +82,7 @@ object RambleParser {
         val days = weekdays.keys.sortedByDescending { it.length }.joinToString("|")
         Regex(
             "(?:and\\s+)?(?:(?:every|each)\\s+(?:weekday|day|week|month|year|other\\s+\\w+|\\d{1,2}\\s+\\w+|(?:$days)s?(?:(?:\\s*(?:,|and|&)\\s*|\\s+)(?:$days)s?)*)" +
-                "|weekdays|daily|weekly|monthly|yearly|annually)(?:\\s+(?:at\\s+)?\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm))?[.,!]?",
+                "|weekdays|daily|everyday|every\\s+single\\s+day|weekly|monthly|yearly|annually)(?:\\s+(?:at\\s+)?\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm))?[.,!]?",
             RegexOption.IGNORE_CASE,
         )
     }
@@ -130,8 +130,17 @@ object RambleParser {
             val n = m.groupValues[1].let { if (it.equals("other", true)) 2 else it.toInt() }.coerceIn(1, 99)
             repeat = Repeat(unitOf(m.groupValues[2]), every = n)
         }
-        if (repeat == null) cut(Regex("\\s(?:(?:every|each)\\s+(day|week|month|year)|(daily|everyday|weekly|monthly|yearly|annually)(?=\\s*$))\\b", RegexOption.IGNORE_CASE)) { m ->
+        if (repeat == null) cut(Regex("\\s(?:(?:every|each)\\s+(?:single\\s+)?(day|week|month|year)|(daily|everyday|weekly|monthly|yearly|annually)(?=\\s*$))\\b", RegexOption.IGNORE_CASE)) { m ->
             repeat = Repeat(unitOf(m.groupValues[1].ifEmpty { m.groupValues[2] }))
+        }
+        // "everyday" and "daily" can't be part of a title in practice, so they count anywhere
+        // ("take vitamins everyday at 8am"). "weekly" and "monthly" still only count at the end,
+        // so "write weekly report" stays a title.
+        if (repeat == null) cut(Regex("\\s(?:everyday|every-day|daily)\\b(?!\\s+(?:essentials|life|routine|use|wear|items?|stuff|things?)\\b)", RegexOption.IGNORE_CASE)) { repeat = Repeat(RepeatUnit.Day) }
+        var dailyAt: Int? = null
+        if (repeat == null) cut(Regex("\\s(?:every|each)\\s+(morning|afternoon|evening|night)\\b", RegexOption.IGNORE_CASE)) { m ->
+            repeat = Repeat(RepeatUnit.Day)
+            dailyAt = when (m.groupValues[1].lowercase()) { "morning" -> 9 * 60; "afternoon" -> 14 * 60; else -> 20 * 60 }
         }
 
         var priority = 0
@@ -193,6 +202,9 @@ object RambleParser {
         }
         cut(Regex("\\s(?:at|by|around)?\\s*(noon|midday)\\b", RegexOption.IGNORE_CASE)) { minute = 12 * 60 }
 
+        // "weekly" or "monthly" can end the clause once the time words are gone: "pay rent monthly on the 1st".
+        if (repeat == null) cut(Regex("\\s(weekly|monthly|yearly|annually)(?=\\s*$)", RegexOption.IGNORE_CASE)) { m -> repeat = Repeat(unitOf(m.groupValues[1])) }
+        if (minute == null && dailyAt != null) minute = dailyAt
         // "urgent" can end the clause once the day and time words are gone: "call bank urgent tomorrow".
         if (priority == 0) cut(Regex("\\s(?:it'?s\\s+)?(urgent|important|asap)[!]*(?=\\s*$)", RegexOption.IGNORE_CASE)) { priority = 3 }
 

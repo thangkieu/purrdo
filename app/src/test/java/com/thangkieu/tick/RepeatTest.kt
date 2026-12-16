@@ -101,4 +101,39 @@ class RepeatTest {
         assertEquals(1, got.size)
         assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), got[0].repeat!!.days)
     }
+
+    @Test
+    fun parserReadsEverydayAndDaily() {
+        val a = RambleParser.parseOne("take vitamins everyday at 8am", today, lists)!!
+        assertEquals("Take vitamins", a.title)
+        assertEquals(RepeatUnit.Day, a.repeat!!.unit)
+        assertEquals(8 * 60, a.dueMinute)
+        for (said in listOf("stretch every day", "stretch daily", "stretch every single day")) {
+            val s = RambleParser.parseOne(said, today, lists)!!
+            assertEquals(said, "Stretch", s.title)
+            assertEquals(said, RepeatUnit.Day, s.repeat!!.unit)
+        }
+    }
+
+    @Test
+    fun parserReadsEveryEvening() {
+        val s = RambleParser.parseOne("walk the dog every evening", today, lists)!!
+        assertEquals("Walk the dog", s.title)
+        assertEquals(RepeatUnit.Day, s.repeat!!.unit)
+        assertEquals(20 * 60, s.dueMinute)
+    }
+
+    @Test
+    fun everydayEssentialsIsNotARepeat() {
+        val s = RambleParser.parseOne("buy everyday essentials", today, lists)!!
+        assertEquals(null, s.repeat)
+    }
+
+    @Test
+    fun parserSplitsEverydayInARamble() {
+        val got = RambleParser.parse("meditate everyday at 7am, call mum on friday", today, lists)
+        assertEquals(2, got.size)
+        assertEquals(RepeatUnit.Day, got[0].repeat!!.unit)
+        assertEquals(null, got[1].repeat)
+    }
 }
