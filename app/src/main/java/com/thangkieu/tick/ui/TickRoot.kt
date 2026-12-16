@@ -174,6 +174,29 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     }
     fun choosePhoto() = pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
+    // Backups: a file you save anywhere, a file you open to restore, a folder for the weekly copy.
+    var pendingRestore by remember { mutableStateOf<com.thangkieu.tick.data.BackupData?>(null) }
+    var pendingFromSafety by remember { mutableStateOf(false) }
+    var hasSafetyCopy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        vm.weeklyBackupIfDue()
+        hasSafetyCopy = com.thangkieu.tick.data.BackupFiles.safetyFile(context).exists()
+    }
+    fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch { toast(if (vm.saveBackupTo(uri)) "Backup saved" else "Purrdo couldn't save the backup there. Try another place.") }
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val data = vm.readBackup(uri)
+            if (data == null) toast("That file isn't a Purrdo backup")
+            else { colours = false; pendingFromSafety = false; pendingRestore = data }
+        }
+    }
+    val weeklyFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) scope.launch { toast(if (vm.startWeekly(uri)) "Weekly backup on. First copy saved." else "Purrdo couldn't use that folder. Try a folder on your phone.") }
+    }
+
     val savedPhoto by rememberBackdropPhoto(settings?.photoStamp ?: 0L)
     val frost by rememberFrost(savedPhoto)
     var bandBottom by remember { mutableIntStateOf(0) }
@@ -186,11 +209,19 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
 
     fun toggle(t: TaskEntity) {
         val nowDone = !t.done
-        vm.setDone(t.id, nowDone)
+        val result = vm.setDone(t.id, nowDone)
         if (nowDone) scope.launch {
+            // A repeating task moves to its next date; Undo puts it back where it was.
+            val moved = result.await()
             snackbar.currentSnackbarData?.dismiss()
-            val r = snackbar.showSnackbar("Done: ${t.title}", actionLabel = "Undo", duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed) vm.setDone(t.id, false)
+            val text = if (moved != null) {
+                val next = moved.after.dueDate?.let { formatDay(LocalDate.ofEpochDay(it), LocalDate.now()) }
+                "Done. Next: $next"
+            } else "Done: ${t.title}"
+            val r = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) {
+                if (moved != null) vm.update(moved.before) else vm.setDone(t.id, false)
+            }
         }
     }
 
@@ -400,6 +431,51 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onFalling = vm::setFalling,
                 onPickPhoto = ::choosePhoto,
                 onAdjustPhoto = { colours = false; adjustingNew = false; adjusting = true },
+                onSaveBackup = { saveBackup.launch(com.thangkieu.tick.data.BackupFormat.fileName(System.currentTimeMillis())) },
+                onRestore = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
+                onWeekly = { on -> if (on) weeklyFolder.launch(null) else scope.launch { vm.stopWeekly() } },
+                hasSafetyCopy = hasSafetyCopy,
+                onUndoRestore = {
+                    scope.launch {
+                        val data = vm.readSafetyCopy()
+                        if (data == null) { hasSafetyCopy = false; toast("The copy from before the restore is gone") }
+                        else { colours = false; pendingFromSafety = true; pendingRestore = data }
+                    }
+                },
+            )
+        }
+        pendingRestore?.let { data ->
+            val when_ = java.time.Instant.ofEpochMilli(data.savedAt).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a"))
+            fun n(c: Int, w: String) = if (c == 1) "1 $w" else "$c ${w}s"
+            AlertDialog(
+                onDismissRequest = { pendingRestore = null },
+                title = { Text(if (pendingFromSafety) "Go back to before the restore?" else "Restore this backup?") },
+                text = {
+                    Text(
+                        "From $when_. It has ${n(data.tasks.size, "task")} and ${n(data.lists.size, "list")}. " +
+                            "It replaces the ${n(tasks?.size ?: 0, "task")} and ${n(lists.size, "list")} on your phone now." +
+                            if (pendingFromSafety) "" else " Purrdo saves your current tasks to a backup first, so you can go back.",
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val fromSafety = pendingFromSafety
+                            pendingRestore = null
+                            scope.launch {
+                                val ok = vm.restore(data, fromSafety)
+                                hasSafetyCopy = com.thangkieu.tick.data.BackupFiles.safetyFile(context).exists()
+                                note(if (ok) (if (fromSafety) "Your earlier tasks are back" else "Backup restored") else "Purrdo couldn't restore that backup. Nothing changed.")
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) { Text("Replace") }
+                },
+                dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } },
             )
         }
         pendingDelete?.let { t ->

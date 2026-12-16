@@ -170,6 +170,8 @@ fun NewTaskSheet(
     // A day you picked or typed turns the reminder on. The Today screen's default day doesn't.
     val remind = date != null && (dateTouched || timeTouched || parsed?.dueDate != null || parsed?.dueMinute != null)
     val title = parsed?.title ?: text.trim()
+    var repeatOff by remember { mutableStateOf(false) }
+    val repeat = parsed?.repeat?.takeIf { !repeatOff && date != null }
 
     fun submit() {
         if (text.isBlank()) return
@@ -180,6 +182,7 @@ fun NewTaskSheet(
                 dueMinute = if (date != null) minute else null,
                 remind = remind,
                 listId = listId,
+                repeatRule = repeat?.encode(),
             ),
         )
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
@@ -235,6 +238,15 @@ fun NewTaskSheet(
                     auto = !timeTouched && parsed?.dueMinute != null,
                     onClick = { pickTime = true },
                 )
+                if (repeat != null) {
+                    // Set by words like "every Monday". A tap drops it.
+                    PickChip(
+                        icon = { Icon(TickIcons.Repeat, contentDescription = "Repeats, tap to stop", Modifier.size(18.dp)) },
+                        label = repeat.short(),
+                        auto = true,
+                        onClick = { repeatOff = true },
+                    )
+                }
                 if (lists.isNotEmpty()) {
                     Box {
                         val l = lists.firstOrNull { it.id == listId }
@@ -360,6 +372,11 @@ fun ColourSheet(
     onFalling: (FallingEffect) -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onAdjustPhoto: () -> Unit = {},
+    onSaveBackup: () -> Unit = {},
+    onRestore: () -> Unit = {},
+    onWeekly: (Boolean) -> Unit = {},
+    hasSafetyCopy: Boolean = false,
+    onUndoRestore: () -> Unit = {},
 ) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
@@ -508,6 +525,51 @@ fun ColourSheet(
                 }
                 Switch(checked = settings.confirmDelete, onCheckedChange = onConfirmDelete)
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            SheetTitle("Backup")
+            BackupRow(TickIcons.Save, "Save a backup now",
+                "One file with all your tasks, lists and settings. Opens Android\u2019s Save screen. Pick Google Drive, or a folder on your phone.",
+                onSaveBackup)
+            BackupRow(TickIcons.Restore, "Restore from a backup", "Pick a Purrdo backup file. You see what\u2019s in it before anything changes.", onRestore)
+            if (hasSafetyCopy) {
+                BackupRow(TickIcons.Restore, "Go back to before the restore", "Puts back the tasks you had before your last restore.", onUndoRestore)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Back up every week", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Into a folder on your phone. Keeps the last 5.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.weeklyFolder != null, onCheckedChange = onWeekly)
+            }
+            Text(
+                if (settings.lastBackupAt > 0) "Last backup: " + backupWhen(settings.lastBackupAt) else "No backup yet",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun backupWhen(at: Long): String =
+    java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).let { z ->
+        z.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, h:mm a"))
+    }
+
+@Composable
+private fun BackupRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

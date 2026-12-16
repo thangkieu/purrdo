@@ -570,7 +570,8 @@ fun TaskRow(
                     mutedColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val showListHere = showList && list != null
-                if (due != null || showListHere || task.remind) {
+                val rule = if (task.done) null else com.thangkieu.tick.data.Repeat.decode(task.repeatRule)
+                if (due != null || showListHere || task.remind || rule != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (showListHere && list != null) {
                             ListDot(list.color)
@@ -585,6 +586,10 @@ fun TaskRow(
                                 fontWeight = if (overdue) FontWeight.Medium else null,
                                 maxLines = 1,
                             )
+                        }
+                        if (rule != null) {
+                            Icon(TickIcons.Repeat, contentDescription = "Repeats", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(rule.short(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         if (task.remind && !task.done) {
                             Icon(Icons.Filled.Notifications, contentDescription = "Reminder on", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)

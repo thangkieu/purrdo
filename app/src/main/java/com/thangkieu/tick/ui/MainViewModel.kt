@@ -15,6 +15,15 @@ import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.TickRepository
+import android.net.Uri
+import com.thangkieu.tick.data.Advanced
+import com.thangkieu.tick.data.BackupData
+import com.thangkieu.tick.data.BackupFiles
+import com.thangkieu.tick.data.BackupFormat
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+
+private const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
 
 sealed interface Filter {
     data object Today : Filter
@@ -54,7 +65,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun update(task: TaskEntity) = viewModelScope.launch { repo.update(task) }
 
-    fun setDone(id: Long, done: Boolean) = viewModelScope.launch { repo.setDone(id, done) }
+    /** Ticks a task. The answer says where a repeating task moved, for the Undo note. */
+    fun setDone(id: Long, done: Boolean): Deferred<Advanced?> = viewModelScope.async { repo.setDone(id, done) }
 
     fun delete(task: TaskEntity) = viewModelScope.launch { repo.delete(task.id) }
 
@@ -91,6 +103,81 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Float, stamp: Long?) =
         viewModelScope.launch { repo.settingsStore.setPhoto(scale, x, y, dim, blur, stamp) }
 
+    // Backups. The file never leaves the phone except where you send it with Android's Save screen.
+
+    private val app get() = getApplication<Application>()
+
+    /** Writes a backup into the file you made with Android's Save screen. */
+    suspend fun saveBackupTo(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val data = repo.backupData()
+        val ok = BackupFiles.write(app, uri, BackupFormat.toJson(data))
+        if (ok) repo.settingsStore.setLastBackup(data.savedAt)
+        ok
+    }
+
+    /** Reads a backup file you picked, without changing anything yet. */
+    suspend fun readBackup(uri: Uri): BackupData? = withContext(Dispatchers.IO) {
+        BackupFiles.read(app, uri)?.let { BackupFormat.fromJson(it) }
+    }
+
+    /** The copy saved just before the last restore, if there is one. */
+    suspend fun readSafetyCopy(): BackupData? = withContext(Dispatchers.IO) {
+        val f = BackupFiles.safetyFile(app)
+        if (f.exists()) BackupFormat.fromJson(f.readText()) else null
+    }
+
+    /** Saves your current tasks as a safety copy, then replaces them with the backup's. */
+    suspend fun restore(data: BackupData, fromSafetyCopy: Boolean): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            if (fromSafetyCopy) {
+                repo.replaceWith(data)
+                BackupFiles.safetyFile(app).delete()
+            } else {
+                BackupFiles.safetyFile(app).writeText(BackupFormat.toJson(repo.backupData()))
+                repo.replaceWith(data)
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Turns the weekly backup on with a folder you picked, and saves the first one now. */
+    suspend fun startWeekly(folder: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            app.contentResolver.takePersistableUriPermission(
+                folder,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        repo.settingsStore.setWeeklyFolder(folder.toString())
+        backupToFolder(folder)
+    }
+
+    suspend fun stopWeekly() = withContext(Dispatchers.IO) {
+        val old = repo.settingsStore.current().weeklyFolder
+        repo.settingsStore.setWeeklyFolder(null)
+        if (old != null) runCatching {
+            app.contentResolver.releasePersistableUriPermission(
+                Uri.parse(old),
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+    }
+
+    private suspend fun backupToFolder(folder: Uri): Boolean {
+        val data = repo.backupData()
+        val ok = BackupFiles.writeToFolder(app, folder, BackupFormat.fileName(data.savedAt), BackupFormat.toJson(data))
+        if (ok) repo.settingsStore.setLastBackup(data.savedAt)
+        return ok
+    }
+
+    /** Runs when the app opens: saves the weekly backup if the last one is a week old. */
+    fun weeklyBackupIfDue() = viewModelScope.launch(Dispatchers.IO) {
+        val s = repo.settingsStore.current()
+        val folder = s.weeklyFolder ?: return@launch
+        if (System.currentTimeMillis() - s.lastBackupAt < WEEK_MS) return@launch
+        backupToFolder(Uri.parse(folder))
+    }
+
     fun checkAi() = viewModelScope.launch {
         if (_aiStatus.value == AiStatus.Checking || _aiStatus.value == AiStatus.Downloading) {
             _aiStatus.value = RambleAi.status()
@@ -114,7 +201,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // If the simple rules find more tasks that each have their own day or time, the model has
             // run two things together, so go with the rules.
             val timed = rules.count { it.dueDate != null || it.dueMinute != null }
-            if (ai != null && !(rules.size > ai.size && timed > ai.size)) return ai to true
+            if (ai != null && !(rules.size > ai.size && timed > ai.size)) {
+                // The model doesn't read repeats, so take them from the rules when the tasks line up.
+                val merged = if (ai.size == rules.size) ai.mapIndexed { i, a ->
+                    val r = rules[i].repeat ?: return@mapIndexed a
+                    a.copy(repeat = r, dueDate = r.firstOnOrAfter(a.dueDate ?: rules[i].dueDate ?: today))
+                } else ai
+                return merged to true
+            }
         }
         return rules to false
     }

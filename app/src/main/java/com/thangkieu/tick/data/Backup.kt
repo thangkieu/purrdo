@@ -1,0 +1,176 @@
+package com.thangkieu.tick.data
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/** Everything a backup file holds. The background photo is left out to keep the file small. */
+data class BackupData(
+    val savedAt: Long,
+    val tasks: List<TaskEntity>,
+    val lists: List<ListEntity>,
+    val settings: AppSettings?,
+)
+
+object BackupFormat {
+    private const val APP = "Purrdo"
+    private const val FORMAT = 1
+
+    fun toJson(data: BackupData): String {
+        val root = JSONObject()
+        root.put("app", APP)
+        root.put("format", FORMAT)
+        root.put("savedAt", data.savedAt)
+        root.put("lists", JSONArray().apply {
+            data.lists.forEach { l ->
+                put(JSONObject().put("id", l.id).put("name", l.name).put("color", l.color).put("position", l.position))
+            }
+        })
+        root.put("tasks", JSONArray().apply {
+            data.tasks.forEach { t ->
+                put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("title", t.title)
+                        .put("notes", t.notes)
+                        .put("dueDate", t.dueDate ?: JSONObject.NULL)
+                        .put("dueMinute", t.dueMinute ?: JSONObject.NULL)
+                        .put("remind", t.remind)
+                        .put("remindOffset", t.remindOffset)
+                        .put("listId", t.listId ?: JSONObject.NULL)
+                        .put("done", t.done)
+                        .put("doneAt", t.doneAt ?: JSONObject.NULL)
+                        .put("createdAt", t.createdAt)
+                        .put("repeat", t.repeatRule ?: JSONObject.NULL),
+                )
+            }
+        })
+        data.settings?.let { s ->
+            root.put(
+                "settings",
+                JSONObject()
+                    .put("color", s.color.name)
+                    .put("matchWallpaper", s.matchWallpaper)
+                    .put("theme", s.themeMode.name)
+                    .put("confirmDelete", s.confirmDelete)
+                    .put("backdrop", s.backdrop.name)
+                    .put("dim", s.dim.toDouble())
+                    .put("blur", s.blur.toDouble())
+                    .put("photoScale", s.photoScale.toDouble())
+                    .put("photoX", s.photoX.toDouble())
+                    .put("photoY", s.photoY.toDouble())
+                    .put("falling", s.falling.name)
+                    .put("showCompleted", s.showCompleted),
+            )
+        }
+        return root.toString(1)
+    }
+
+    /** Reads a backup file. Null when it isn't a Purrdo backup or can't be read. */
+    fun fromJson(text: String): BackupData? = runCatching {
+        val root = JSONObject(text)
+        if (root.optString("app") != APP) return null
+        val lists = root.getJSONArray("lists").let { a ->
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                ListEntity(id = o.getLong("id"), name = o.getString("name"), color = o.getInt("color"), position = o.optInt("position"))
+            }
+        }
+        val listIds = lists.map { it.id }.toSet()
+        val tasks = root.getJSONArray("tasks").let { a ->
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                TaskEntity(
+                    id = o.getLong("id"),
+                    title = o.getString("title"),
+                    notes = o.optString("notes"),
+                    dueDate = o.optLongOrNull("dueDate"),
+                    dueMinute = o.optLongOrNull("dueMinute")?.toInt(),
+                    remind = o.optBoolean("remind"),
+                    remindOffset = o.optInt("remindOffset"),
+                    listId = o.optLongOrNull("listId")?.takeIf { it in listIds },
+                    done = o.optBoolean("done"),
+                    doneAt = o.optLongOrNull("doneAt"),
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                    repeatRule = o.optStringOrNull("repeat")?.takeIf { Repeat.decode(it) != null },
+                )
+            }
+        }
+        val settings = root.optJSONObject("settings")?.let { o ->
+            AppSettings(
+                color = AppColor.from(o.optString("color")),
+                matchWallpaper = o.optBoolean("matchWallpaper"),
+                themeMode = ThemeMode.from(o.optString("theme")),
+                confirmDelete = o.optBoolean("confirmDelete", true),
+                backdrop = Backdrop.from(o.optString("backdrop")),
+                dim = o.optDouble("dim", 0.3).toFloat(),
+                blur = o.optDouble("blur", 0.0).toFloat(),
+                photoScale = o.optDouble("photoScale", 1.0).toFloat(),
+                photoX = o.optDouble("photoX", 0.0).toFloat(),
+                photoY = o.optDouble("photoY", 0.0).toFloat(),
+                falling = FallingEffect.from(o.optString("falling")),
+                showCompleted = o.optBoolean("showCompleted"),
+            )
+        }
+        BackupData(root.optLong("savedAt"), tasks, lists, settings)
+    }.getOrNull()
+
+    private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key) || !has(key)) null else optLong(key)
+    private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key) || !has(key)) null else optString(key)
+
+    /** "purrdo-backup-2026-12-16-0912.json" */
+    fun fileName(at: Long): String =
+        "purrdo-backup-" + LocalDateTime.ofInstant(Instant.ofEpochMilli(at), ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".json"
+}
+
+/** Reading and writing backup files: one you pick, the weekly folder, and the safety copy made before a restore. */
+object BackupFiles {
+    private const val KEEP = 5
+
+    fun safetyFile(context: Context) = File(context.filesDir, "before-restore.json")
+
+    fun write(context: Context, uri: Uri, json: String): Boolean = runCatching {
+        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) } != null
+    }.getOrDefault(false)
+
+    fun read(context: Context, uri: Uri): String? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+    }.getOrNull()
+
+    /** Saves a new file into the weekly folder and removes the oldest so only the last five stay. */
+    fun writeToFolder(context: Context, folder: Uri, name: String, json: String): Boolean = runCatching {
+        val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        val doc = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", name) ?: return false
+        if (!write(context, doc, json)) return false
+        prune(context, folder)
+        true
+    }.getOrDefault(false)
+
+    private fun prune(context: Context, folder: Uri) {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        val found = mutableListOf<Pair<String, String>>()
+        context.contentResolver.query(
+            children,
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null,
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                val name = c.getString(1) ?: continue
+                if (name.startsWith("purrdo-backup-") && name.endsWith(".json")) found += id to name
+            }
+        }
+        // The names carry the date and time, so sorting by name puts the newest last.
+        found.sortedBy { it.second }.dropLast(KEEP).forEach { (id, _) ->
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(folder, id)) }
+        }
+    }
+}

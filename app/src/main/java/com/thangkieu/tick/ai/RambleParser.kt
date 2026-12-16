@@ -1,5 +1,7 @@
 package com.thangkieu.tick.ai
 
+import com.thangkieu.tick.data.Repeat
+import com.thangkieu.tick.data.RepeatUnit
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -10,6 +12,7 @@ data class Suggestion(
     val dueDate: LocalDate? = null,
     val dueMinute: Int? = null,
     val listName: String? = null,
+    val repeat: Repeat? = null,
 )
 
 /**
@@ -57,7 +60,7 @@ object RambleParser {
         // A piece that only says when ("tomorrow", "on Friday morning") belongs to the task before it.
         val pieces = mutableListOf<String>()
         for (p in splitClauses(text)) {
-            if (pieces.isNotEmpty() && whenOnly.matches(p.trim())) pieces[pieces.size - 1] = pieces.last() + " " + p
+            if (pieces.isNotEmpty() && (whenOnly.matches(p.trim()) || repeatOnly.matches(p.trim()))) pieces[pieces.size - 1] = pieces.last() + " " + p
             else pieces += p
         }
         return pieces.mapNotNull { clause(it, today, listNames) }.take(12)
@@ -69,6 +72,15 @@ object RambleParser {
             "(?:and\\s+|also\\s+)?(?:(?:on|by|this|next|at|before|around)\\s+)?" +
                 "(?:today|tonight|tomorrow|tmrw|tmr|next week|noon|midday|morning|afternoon|evening|night|$days)" +
                 "(?:\\s+(?:morning|afternoon|evening|night))?[.,!]?",
+            RegexOption.IGNORE_CASE,
+        )
+    }
+
+    private val repeatOnly: Regex by lazy {
+        val days = weekdays.keys.sortedByDescending { it.length }.joinToString("|")
+        Regex(
+            "(?:and\\s+)?(?:(?:every|each)\\s+(?:weekday|day|week|month|year|other\\s+\\w+|\\d{1,2}\\s+\\w+|(?:$days)s?(?:(?:\\s*(?:,|and|&)\\s*|\\s+)(?:$days)s?)*)" +
+                "|weekdays|daily|weekly|monthly|yearly|annually)(?:\\s+(?:at\\s+)?\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm))?[.,!]?",
             RegexOption.IGNORE_CASE,
         )
     }
@@ -101,6 +113,23 @@ object RambleParser {
             val m = regex.find(s) ?: return
             onMatch(m)
             s = s.removeRange(m.range).let { " " + it.trim() + " " }
+        }
+
+        var repeat: Repeat? = null
+        // Repeat words go first, so "every monday" isn't read as a one-off Monday.
+        val dayAltR = weekdays.keys.sortedByDescending { it.length }.joinToString("|")
+        cut(Regex("\\s(?:every\\s+weekday|on\\s+weekdays|weekdays)\\b", RegexOption.IGNORE_CASE)) { repeat = Repeat.Weekdays }
+        if (repeat == null) cut(Regex("\\s(?:every|each)\\s+(?:($dayAltR)s?)((?:(?:\\s*(?:,|and|&)\\s*|\\s+)(?:$dayAltR)s?)*)\\b", RegexOption.IGNORE_CASE)) { m ->
+            val names = (m.groupValues[1] + " " + m.groupValues[2]).lowercase().split(Regex("[^a-z]+"))
+            val days = names.mapNotNull { n -> weekdays[n] ?: weekdays[n.removeSuffix("s")] }.toSet()
+            if (days.isNotEmpty()) repeat = Repeat(RepeatUnit.Week, days = days)
+        }
+        if (repeat == null) cut(Regex("\\s(?:every|each)\\s+(\\d{1,2}|other)\\s+(day|week|month|year)s?\\b", RegexOption.IGNORE_CASE)) { m ->
+            val n = m.groupValues[1].let { if (it.equals("other", true)) 2 else it.toInt() }.coerceIn(1, 99)
+            repeat = Repeat(unitOf(m.groupValues[2]), every = n)
+        }
+        if (repeat == null) cut(Regex("\\s(?:(?:every|each)\\s+(day|week|month|year)|(daily|everyday|weekly|monthly|yearly|annually)(?=\\s*$))\\b", RegexOption.IGNORE_CASE)) { m ->
+            repeat = Repeat(unitOf(m.groupValues[1].ifEmpty { m.groupValues[2] }))
         }
 
         cut(Regex("\\s(?:by|on|for)?\\s*(today|tonight|this (?:morning|afternoon|evening))\\b", RegexOption.IGNORE_CASE)) {
@@ -176,6 +205,7 @@ object RambleParser {
         if (title.length < 3 || fillers.contains(title.lowercase())) return null
         title = title.replaceFirstChar { it.uppercase() }
         if (date == null && minute != null) date = today
+        repeat?.let { r -> date = r.firstOnOrAfter(date ?: today) }
 
         val words = title.lowercase().split(Regex("[^a-z']+")).toSet()
         val list = namedList
@@ -183,7 +213,14 @@ object RambleParser {
             ?: listNames.firstOrNull { it.equals("Groceries", true) || it.equals("Shopping", true) }?.takeIf { words.any { w -> w in groceryWords } }
             ?: listNames.firstOrNull { it.equals("Work", true) }?.takeIf { words.any { w -> w in workWords } }
 
-        return Suggestion(title = title, dueDate = date, dueMinute = minute, listName = list)
+        return Suggestion(title = title, dueDate = date, dueMinute = minute, listName = list, repeat = repeat)
+    }
+
+    private fun unitOf(w: String): RepeatUnit = when (w.lowercase()) {
+        "day", "daily", "everyday" -> RepeatUnit.Day
+        "week", "weekly" -> RepeatUnit.Week
+        "month", "monthly" -> RepeatUnit.Month
+        else -> RepeatUnit.Year
     }
 
     /** Reads Gemini Nano's answer: one task per line, as "title | date | time | list". */

@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.ListEntity
+import com.thangkieu.tick.data.Repeat
 import com.thangkieu.tick.data.TaskEntity
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -105,10 +106,13 @@ fun DetailScreen(
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var listMenu by remember { mutableStateOf(false) }
+    var pickRepeat by remember { mutableStateOf(false) }
     val today = LocalDate.now()
 
     // Keep done state in step with the list, but keep the user's edits.
     LaunchedEffect(task.done) { draft = draft.copy(done = task.done, doneAt = task.doneAt) }
+    // Ticking a repeating task moves its date; take the new date so the move isn't saved over.
+    LaunchedEffect(task.dueDate, task.repeatRule) { draft = draft.copy(dueDate = task.dueDate, repeatRule = task.repeatRule) }
     // Save edits shortly after typing stops.
     var savedCount by remember { mutableStateOf(0) }
     var showSaved by remember { mutableStateOf(false) }
@@ -206,7 +210,7 @@ fun DetailScreen(
                         val day = draft.dueDate?.let { LocalDate.ofEpochDay(it) }
                         DetailRow(Icons.Filled.DateRange, "Date", day?.let { formatDay(it, today) } ?: "No date", onClick = { pickDate = true }) {
                             if (day != null) {
-                                IconButton(onClick = { draft = draft.copy(dueDate = null, dueMinute = null, remind = false) }) {
+                                IconButton(onClick = { draft = draft.copy(dueDate = null, dueMinute = null, remind = false, repeatRule = null) }) {
                                     Icon(Icons.Filled.Close, contentDescription = "Remove date", modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -216,6 +220,15 @@ fun DetailScreen(
                             if (draft.dueMinute != null) {
                                 IconButton(onClick = { draft = draft.copy(dueMinute = null) }) {
                                     Icon(Icons.Filled.Close, contentDescription = "Remove time", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        Divider()
+                        val rule = Repeat.decode(draft.repeatRule)
+                        DetailRow(TickIcons.Repeat, "Repeat", rule?.describe(draft.dueDate?.let { LocalDate.ofEpochDay(it) }) ?: "Never", onClick = { pickRepeat = true }) {
+                            if (rule != null) {
+                                IconButton(onClick = { draft = draft.copy(repeatRule = null) }) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Stop repeating", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -297,6 +310,17 @@ fun DetailScreen(
         DateDialog(draft.dueDate?.let { LocalDate.ofEpochDay(it) } ?: today, onDismiss = { pickDate = false }) {
             // Picking a day turns the reminder on (9 AM when there's no time); removing the day turns it off.
             draft = draft.copy(dueDate = it.toEpochDay(), remind = true); pickDate = false
+        }
+    }
+    if (pickRepeat) {
+        val anchor = draft.dueDate?.let { LocalDate.ofEpochDay(it) } ?: today
+        RepeatSheet(anchor, Repeat.decode(draft.repeatRule), onDismiss = { pickRepeat = false }) { r ->
+            pickRepeat = false
+            draft = if (r == null) draft.copy(repeatRule = null) else {
+                // With no date it starts today (or its first day); a date off the pattern moves to the next day on it.
+                val first = r.firstOnOrAfter(anchor)
+                draft.copy(repeatRule = r.encode(), dueDate = first.toEpochDay(), remind = if (draft.dueDate == null) true else draft.remind)
+            }
         }
     }
     if (pickTime) {

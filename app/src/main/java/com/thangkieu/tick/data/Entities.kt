@@ -20,6 +20,8 @@ data class TaskEntity(
     val done: Boolean = false,
     val doneAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** How the task repeats, as [Repeat.encode] writes it, or null when it doesn't. */
+    val repeatRule: String? = null,
 )
 
 @Entity(tableName = "lists")

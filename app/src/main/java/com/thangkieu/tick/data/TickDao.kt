@@ -50,4 +50,16 @@ interface TickDao {
 
     @Query("DELETE FROM lists WHERE id = :id")
     suspend fun deleteListRow(id: Long)
+
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAllTasks()
+
+    @Query("DELETE FROM lists")
+    suspend fun deleteAllLists()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLists(lists: List<ListEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasks(tasks: List<TaskEntity>)
 }

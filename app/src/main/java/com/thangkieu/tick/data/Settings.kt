@@ -87,6 +87,10 @@ data class AppSettings(
     val falling: FallingEffect = FallingEffect.Off,
     /** Whether the Completed section under a list is open. Closed until you open it. */
     val showCompleted: Boolean = false,
+    /** The phone folder the weekly backup goes to, or null when the weekly backup is off. */
+    val weeklyFolder: String? = null,
+    /** When the last backup was saved, in milliseconds, or 0 for never. */
+    val lastBackupAt: Long = 0L,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -110,6 +114,8 @@ class SettingsStore(private val context: Context) {
     private val photoStampKey = longPreferencesKey("photo_stamp")
     private val fallingKey = stringPreferencesKey("falling_effect")
     private val showCompletedKey = booleanPreferencesKey("show_completed")
+    private val weeklyFolderKey = stringPreferencesKey("weekly_backup_folder")
+    private val lastBackupKey = longPreferencesKey("last_backup_at")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
         AppSettings(
@@ -127,6 +133,8 @@ class SettingsStore(private val context: Context) {
             photoStamp = it[photoStampKey] ?: 0L,
             falling = FallingEffect.from(it[fallingKey]),
             showCompleted = it[showCompletedKey] ?: false,
+            weeklyFolder = it[weeklyFolderKey],
+            lastBackupAt = it[lastBackupKey] ?: 0L,
         )
     }
 
@@ -166,6 +174,32 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setBlur(level: Float) {
         context.settingsStore.edit { it[blurLevelKey] = level.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setWeeklyFolder(uri: String?) {
+        context.settingsStore.edit { if (uri == null) it.remove(weeklyFolderKey) else it[weeklyFolderKey] = uri }
+    }
+
+    suspend fun setLastBackup(at: Long) {
+        context.settingsStore.edit { it[lastBackupKey] = at }
+    }
+
+    /** Puts back the look and task settings from a backup. The photo and the weekly folder stay as they are. */
+    suspend fun restoreFrom(b: AppSettings) {
+        context.settingsStore.edit {
+            it[colorKey] = b.color.name
+            it[wallpaperKey] = b.matchWallpaper
+            it[themeKey] = b.themeMode.name
+            it[confirmDeleteKey] = b.confirmDelete
+            it[dimKey] = b.dim.coerceIn(0f, 0.7f)
+            it[blurLevelKey] = b.blur.coerceIn(0f, 1f)
+            it[fallingKey] = b.falling.name
+            it[showCompletedKey] = b.showCompleted
+            it[photoScaleKey] = b.photoScale
+            it[photoXKey] = b.photoX
+            it[photoYKey] = b.photoY
+            it[backdropKey] = b.backdrop.name
+        }
     }
 
     /** Saves the photo's fit and look, and switches the background to it. */
