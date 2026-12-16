@@ -276,12 +276,14 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
     val softInk = ink?.soft ?: MaterialTheme.colorScheme.onSurfaceVariant
     val iconInk = ink?.main ?: MaterialTheme.colorScheme.primary
     val halo = ink?.let { Shadow(it.halo, Offset.Zero, 14f) }
+    val overPhoto = LocalPhotoBehind.current != null
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())),
-                style = MaterialTheme.typography.titleSmall.copy(shadow = halo),
-                color = softInk,
+                style = if (overPhoto) MaterialTheme.typography.titleSmall.copy(shadow = halo, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                else MaterialTheme.typography.titleSmall.copy(shadow = halo),
+                color = if (overPhoto) mainInk else softInk,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onColours) {
@@ -343,7 +345,12 @@ private fun FilterRow(
     onNewList: () -> Unit,
 ) {
     val overBackdrop = LocalHasBackdrop.current
-    val chipBg = if (overBackdrop) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f) else Color.Transparent
+    val behind = LocalPhotoBehind.current
+    val chipBg = when {
+        behind != null -> Color.Transparent
+        overBackdrop -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f)
+        else -> Color.Transparent
+    }
     val colors = FilterChipDefaults.filterChipColors(
         containerColor = chipBg,
         selectedContainerColor = MaterialTheme.colorScheme.primary,
@@ -352,6 +359,11 @@ private fun FilterRow(
     )
     val chipShape = RoundedCornerShape(16.dp)
     val chipMod = Modifier.height(44.dp)
+    // Over your photo, chips that aren't picked are frosted glass with no outline of their own.
+    val glassMod: (Boolean) -> Modifier = { selected -> if (behind != null && !selected) Modifier.glass(behind, chipShape) else Modifier }
+    val border: @Composable (Boolean) -> androidx.compose.foundation.BorderStroke? = { selected ->
+        if (behind != null) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selected)
+    }
     val label: @Composable (String) -> Unit = {
         Text(it, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 2.dp, end = 6.dp))
     }
@@ -361,9 +373,9 @@ private fun FilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { label("Today") }, leadingIcon = { lead { TodayIcon(size = 20.dp) } }, colors = colors, shape = chipShape, modifier = chipMod) }
-        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { label("Upcoming") }, leadingIcon = { lead { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(20.dp)) } }, colors = colors, shape = chipShape, modifier = chipMod) }
-        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { label("All") }, leadingIcon = { lead { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(20.dp)) } }, colors = colors, shape = chipShape, modifier = chipMod) }
+        item(key = "today") { FilterChip(filter == Filter.Today, { onFilter(Filter.Today) }, { label("Today") }, leadingIcon = { lead { TodayIcon(size = 20.dp) } }, colors = colors, shape = chipShape, border = border(filter == Filter.Today), modifier = chipMod.then(glassMod(filter == Filter.Today))) }
+        item(key = "upcoming") { FilterChip(filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }, { label("Upcoming") }, leadingIcon = { lead { Icon(TickIcons.CalendarDots, contentDescription = null, Modifier.size(20.dp)) } }, colors = colors, shape = chipShape, border = border(filter == Filter.Upcoming), modifier = chipMod.then(glassMod(filter == Filter.Upcoming))) }
+        item(key = "all") { FilterChip(filter == Filter.All, { onFilter(Filter.All) }, { label("All") }, leadingIcon = { lead { Icon(TickIcons.TickBox, contentDescription = null, Modifier.size(20.dp)) } }, colors = colors, shape = chipShape, border = border(filter == Filter.All), modifier = chipMod.then(glassMod(filter == Filter.All))) }
         item(key = "divider") { VerticalDivider(Modifier.height(28.dp).padding(horizontal = 2.dp)) }
         items(lists, key = { "list-${it.id}" }) { l ->
             val count = tasks.count { !it.done && it.listId == l.id }
@@ -374,7 +386,8 @@ private fun FilterRow(
                 leadingIcon = { lead { ListDot(l.color, size = 12.dp) } },
                 colors = colors,
                 shape = chipShape,
-                modifier = chipMod.animateItem(),
+                border = border(filter == Filter.InList(l.id)),
+                modifier = chipMod.animateItem().then(glassMod(filter == Filter.InList(l.id))),
             )
         }
         item(key = "new-list") {
@@ -384,7 +397,8 @@ private fun FilterRow(
                 leadingIcon = { lead { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp)) } },
                 shape = chipShape,
                 colors = AssistChipDefaults.assistChipColors(containerColor = chipBg),
-                modifier = chipMod,
+                border = if (behind != null) null else AssistChipDefaults.assistChipBorder(enabled = true),
+                modifier = chipMod.then(glassMod(false)),
             )
         }
     }
@@ -513,11 +527,14 @@ fun TaskRow(
         if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         tween(400), label = "dueColor",
     )
+    val behind = LocalPhotoBehind.current
+    val rowShape = RoundedCornerShape(20.dp)
     Surface(
         onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalHasBackdrop.current) 0.88f else 1f),
-        modifier = modifier.fillMaxWidth(),
+        shape = rowShape,
+        color = if (behind != null) Color.Transparent
+        else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (LocalHasBackdrop.current) 0.88f else 1f),
+        modifier = modifier.fillMaxWidth().then(if (behind != null) Modifier.glass(behind, rowShape) else Modifier),
     ) {
         Row(
             Modifier.heightIn(min = 64.dp).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
@@ -563,13 +580,19 @@ fun TaskRow(
 private fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val rotation by animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.7f), label = "chevron")
     val over = LocalSeeThrough.current
+    val behind = LocalPhotoBehind.current
+    val pill = RoundedCornerShape(14.dp)
     Row(modifier.fillMaxWidth().padding(top = 4.dp)) {
         Surface(
             onClick = onToggle,
-            color = if (over) MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
-            else MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = RoundedCornerShape(14.dp),
+            color = when {
+                behind != null -> Color.Transparent
+                over -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            },
+            contentColor = if (behind != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            shape = pill,
+            modifier = if (behind != null) Modifier.glass(behind, pill) else Modifier,
         ) {
             Row(
                 Modifier.heightIn(min = 40.dp).padding(start = 10.dp, end = 14.dp),

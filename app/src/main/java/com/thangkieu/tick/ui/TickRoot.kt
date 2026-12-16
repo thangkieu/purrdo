@@ -164,6 +164,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     fun choosePhoto() = pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
     val savedPhoto by rememberBackdropPhoto(settings?.photoStamp ?: 0L)
+    val frost by rememberFrost(savedPhoto)
     val pendingPhoto by produceState<ImageBitmap?>(null, pendingStamp, adjustingNew) {
         value = if (adjustingNew && pendingStamp != 0L) BackdropPhoto.load(BackdropPhoto.pendingFile(context)) else null
     }
@@ -214,7 +215,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     val falling = s.falling != FallingEffect.Off
     TickTheme(s) {
       val headerInk = rememberHeaderInk(s, dark, savedPhoto)
-      val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark) } else null
+      val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark, frost) } else null
       CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind) {
         Box(Modifier.fillMaxSize()) {
             if (hasBackdrop || falling) {
