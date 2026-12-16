@@ -84,6 +84,7 @@ dependencies {
     implementation(libs.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
 }

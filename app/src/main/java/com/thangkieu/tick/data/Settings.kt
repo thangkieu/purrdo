@@ -91,6 +91,15 @@ data class AppSettings(
     val weeklyFolder: String? = null,
     /** When the last backup was saved, in milliseconds, or 0 for never. */
     val lastBackupAt: Long = 0L,
+    /** Google Drive backup: whether it's connected, the account's email, and the weekly switch. */
+    val driveConnected: Boolean = false,
+    val driveEmail: String? = null,
+    val driveWeekly: Boolean = true,
+    /** When the last Drive backup was saved, and how many copies the folder had then. */
+    val driveLastAt: Long = 0L,
+    val driveCount: Int = 0,
+    /** Weekly Drive backups that didn't go through in a row. */
+    val driveFails: Int = 0,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -116,6 +125,12 @@ class SettingsStore(private val context: Context) {
     private val showCompletedKey = booleanPreferencesKey("show_completed")
     private val weeklyFolderKey = stringPreferencesKey("weekly_backup_folder")
     private val lastBackupKey = longPreferencesKey("last_backup_at")
+    private val driveConnectedKey = booleanPreferencesKey("drive_connected")
+    private val driveEmailKey = stringPreferencesKey("drive_email")
+    private val driveWeeklyKey = booleanPreferencesKey("drive_weekly")
+    private val driveLastKey = longPreferencesKey("drive_last_at")
+    private val driveCountKey = androidx.datastore.preferences.core.intPreferencesKey("drive_count")
+    private val driveFailsKey = androidx.datastore.preferences.core.intPreferencesKey("drive_fails")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
         AppSettings(
@@ -135,6 +150,12 @@ class SettingsStore(private val context: Context) {
             showCompleted = it[showCompletedKey] ?: false,
             weeklyFolder = it[weeklyFolderKey],
             lastBackupAt = it[lastBackupKey] ?: 0L,
+            driveConnected = it[driveConnectedKey] ?: false,
+            driveEmail = it[driveEmailKey],
+            driveWeekly = it[driveWeeklyKey] ?: true,
+            driveLastAt = it[driveLastKey] ?: 0L,
+            driveCount = it[driveCountKey] ?: 0,
+            driveFails = it[driveFailsKey] ?: 0,
         )
     }
 
@@ -182,6 +203,37 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setLastBackup(at: Long) {
         context.settingsStore.edit { it[lastBackupKey] = at }
+    }
+
+    suspend fun setDriveConnected(email: String?) {
+        context.settingsStore.edit {
+            it[driveConnectedKey] = true
+            if (email == null) it.remove(driveEmailKey) else it[driveEmailKey] = email
+            it[driveWeeklyKey] = true
+            it[driveFailsKey] = 0
+        }
+    }
+
+    suspend fun clearDrive() {
+        context.settingsStore.edit {
+            it.remove(driveConnectedKey); it.remove(driveEmailKey); it.remove(driveWeeklyKey)
+            it.remove(driveLastKey); it.remove(driveCountKey); it.remove(driveFailsKey)
+        }
+    }
+
+    suspend fun setDriveWeekly(on: Boolean) {
+        context.settingsStore.edit { it[driveWeeklyKey] = on; it[driveFailsKey] = 0 }
+    }
+
+    suspend fun setDriveSaved(at: Long, count: Int) {
+        context.settingsStore.edit { it[driveLastKey] = at; it[driveCountKey] = count; it[driveFailsKey] = 0 }
+    }
+
+    /** Counts one more weekly Drive backup that didn't go through, and returns the new count. */
+    suspend fun addDriveFail(): Int {
+        var n = 0
+        context.settingsStore.edit { n = (it[driveFailsKey] ?: 0) + 1; it[driveFailsKey] = n }
+        return n
     }
 
     /** Puts back the look and task settings from a backup. The photo and the weekly folder stay as they are. */

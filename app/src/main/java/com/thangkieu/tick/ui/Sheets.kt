@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -377,6 +378,12 @@ fun ColourSheet(
     onWeekly: (Boolean) -> Unit = {},
     hasSafetyCopy: Boolean = false,
     onUndoRestore: () -> Unit = {},
+    driveBusy: Boolean = false,
+    onDriveConnect: () -> Unit = {},
+    onDriveDisconnect: () -> Unit = {},
+    onDriveWeekly: (Boolean) -> Unit = {},
+    onDriveBackupNow: () -> Unit = {},
+    onDriveRestore: () -> Unit = {},
 ) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
@@ -527,6 +534,12 @@ fun ColourSheet(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Backup")
+            DriveCard(settings, driveBusy, onDriveConnect, onDriveDisconnect, onDriveWeekly, onDriveBackupNow, onDriveRestore)
+            Text(
+                "ON THIS PHONE",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             BackupRow(TickIcons.Save, "Save a backup now",
                 "One file with all your tasks, lists and settings. Opens Android\u2019s Save screen. Pick Google Drive, or a folder on your phone.",
                 onSaveBackup)
@@ -550,6 +563,139 @@ fun ColourSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** The Google Drive part of Backup: Connect when it isn't connected, otherwise the account and what you can do. */
+@Composable
+private fun DriveCard(
+    settings: AppSettings,
+    busy: Boolean,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onWeekly: (Boolean) -> Unit,
+    onBackupNow: () -> Unit,
+    onRestore: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(TickIcons.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (settings.driveConnected) "Google Drive" else "Back up to Google Drive",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (settings.driveConnected) {
+                    Text(
+                        "Connected" + (settings.driveEmail?.let { " \u00B7 $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (busy) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else if (settings.driveConnected) {
+                TextButton(onClick = onDisconnect, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    Text("Disconnect")
+                }
+            }
+        }
+        if (!settings.driveConnected) {
+            Text(
+                "A copy every week into a Purrdo backups folder in your Drive. Keeps the last 5. Purrdo can only see the files it makes, nothing else in your Drive.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onConnect, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "Connecting\u2026" else "Connect Google Drive")
+            }
+            return@Column
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Back up to Drive every week", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "When you open Purrdo and a week has passed. Keeps the last 5.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.driveWeekly, onCheckedChange = onWeekly)
+        }
+        BackupRow(
+            TickIcons.CloudUp, "Back up to Drive now",
+            if (settings.driveLastAt > 0) "Last: " + backupWhen(settings.driveLastAt) + " \u00B7 " +
+                (if (settings.driveCount == 1) "1 copy" else "${settings.driveCount} copies") + " in Drive"
+            else "No Drive backup yet",
+            onClick = { if (!busy) onBackupNow() },
+        )
+        BackupRow(
+            TickIcons.CloudDown, "Restore from Drive",
+            "Pick one of your Drive backups. You see what\u2019s in it before anything changes.",
+            onClick = { if (!busy) onRestore() },
+        )
+        if (settings.driveFails >= 2) {
+            Text(
+                "Drive backup didn\u2019t go through. Purrdo tries again next time it opens, or tap Back up to Drive now.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+/** Your Purrdo backups in Drive, newest first. Tapping one shows what's in it before anything changes. */
+@Composable
+fun DrivePickSheet(files: List<com.thangkieu.tick.data.DriveFile>, loadingId: String?, onPick: (com.thangkieu.tick.data.DriveFile) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Restore from Drive", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                if (files.isEmpty()) "There are no Purrdo backups in your Drive yet." else "Your backups in the Purrdo backups folder.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            files.forEachIndexed { i, f ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable(enabled = loadingId == null) { onPick(f) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Icon(TickIcons.CloudDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(backupWhen(f.createdAt), style = MaterialTheme.typography.titleMedium)
+                        val counts = listOfNotNull(
+                            f.tasks?.let { if (it == 1) "1 task" else "$it tasks" },
+                            f.lists?.let { if (it == 1) "1 list" else "$it lists" },
+                        ).joinToString(" \u00B7 ")
+                        if (counts.isNotEmpty()) {
+                            Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    when {
+                        loadingId == f.id -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        i == 0 -> Text("Newest", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
         }
     }
 }

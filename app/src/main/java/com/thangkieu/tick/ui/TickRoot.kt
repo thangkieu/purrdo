@@ -181,8 +181,53 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     LaunchedEffect(Unit) {
         vm.weeklyBackupIfDue()
         hasSafetyCopy = com.thangkieu.tick.data.BackupFiles.safetyFile(context).exists()
+        if (vm.driveWeeklyIfDue()) note("Drive backup didn\u2019t go through")
     }
     fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+
+    // Google Drive: each step gets a token first, showing Google's permission screen when it has to.
+    var driveBusy by remember { mutableStateOf(false) }
+    var driveAfter by remember { mutableStateOf<DriveStep?>(null) }
+    var driveFiles by remember { mutableStateOf<List<com.thangkieu.tick.data.DriveFile>?>(null) }
+    var driveToken by remember { mutableStateOf<String?>(null) }
+    var driveLoading by remember { mutableStateOf<String?>(null) }
+    fun runDrive(step: DriveStep, token: String) = scope.launch {
+        when (step) {
+            DriveStep.Connect -> toast(vm.driveConnect(token) ?: "Google Drive connected. First backup saved.")
+            DriveStep.BackupNow -> toast(vm.driveBackupNow(token) ?: "Backed up to Drive")
+            DriveStep.Restore -> vm.driveList(token).fold(
+                onSuccess = { colours = false; driveToken = token; driveFiles = it },
+                onFailure = { toast(it.message ?: "Purrdo couldn't read your Drive backups") },
+            )
+        }
+        driveBusy = false
+    }
+    val driveConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        val step = driveAfter
+        driveAfter = null
+        when (val a = com.thangkieu.tick.data.DriveBackup.afterConsent(context, r.data)) {
+            is com.thangkieu.tick.data.DriveAuth.Token -> { if (step != null) runDrive(step, a.token) else driveBusy = false }
+            is com.thangkieu.tick.data.DriveAuth.Failed -> { driveBusy = false; toast(a.message) }
+            else -> { driveBusy = false }
+        }
+        Unit
+    }
+    fun startDrive(step: DriveStep) {
+        if (driveBusy) return
+        driveBusy = true
+        scope.launch {
+            when (val a = vm.driveAuth()) {
+                is com.thangkieu.tick.data.DriveAuth.Token -> { runDrive(step, a.token) }
+                is com.thangkieu.tick.data.DriveAuth.NeedsYou -> {
+                    driveAfter = step
+                    runCatching { driveConsent.launch(androidx.activity.result.IntentSenderRequest.Builder(a.intent.intentSender).build()) }
+                        .onFailure { driveAfter = null; driveBusy = false; toast("Purrdo couldn't open Google's sign-in screen") }
+                }
+                is com.thangkieu.tick.data.DriveAuth.Failed -> { driveBusy = false; toast(a.message) }
+            }
+            Unit
+        }
+    }
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch { toast(if (vm.saveBackupTo(uri)) "Backup saved" else "Purrdo couldn't save the backup there. Try another place.") }
     }
@@ -434,6 +479,17 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onSaveBackup = { saveBackup.launch(com.thangkieu.tick.data.BackupFormat.fileName(System.currentTimeMillis())) },
                 onRestore = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
                 onWeekly = { on -> if (on) weeklyFolder.launch(null) else scope.launch { vm.stopWeekly() } },
+                driveBusy = driveBusy,
+                onDriveConnect = { startDrive(DriveStep.Connect) },
+                onDriveDisconnect = {
+                    if (!driveBusy) {
+                        driveBusy = true
+                        scope.launch { vm.driveDisconnect(); driveBusy = false; toast("Google Drive disconnected. Your backups stay in Drive.") }
+                    }
+                },
+                onDriveWeekly = vm::setDriveWeekly,
+                onDriveBackupNow = { startDrive(DriveStep.BackupNow) },
+                onDriveRestore = { startDrive(DriveStep.Restore) },
                 hasSafetyCopy = hasSafetyCopy,
                 onUndoRestore = {
                     scope.launch {
@@ -442,6 +498,25 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                         else { colours = false; pendingFromSafety = true; pendingRestore = data }
                     }
                 },
+            )
+        }
+        driveFiles?.let { files ->
+            DrivePickSheet(
+                files = files,
+                loadingId = driveLoading,
+                onPick = { f ->
+                    val token = driveToken
+                    if (token != null && driveLoading == null) {
+                        driveLoading = f.id
+                        scope.launch {
+                            val data = vm.driveRead(token, f.id)
+                            driveLoading = null
+                            if (data == null) toast("Purrdo couldn't open that backup. Try another one.")
+                            else { driveFiles = null; driveToken = null; pendingFromSafety = false; pendingRestore = data }
+                        }
+                    }
+                },
+                onDismiss = { driveFiles = null; driveToken = null },
             )
         }
         pendingRestore?.let { data ->
@@ -515,3 +590,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
       }
     }
 }
+
+/** What to do with Drive once Google has given Purrdo a token. */
+private enum class DriveStep { Connect, BackupNow, Restore }

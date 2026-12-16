@@ -20,6 +20,9 @@ import com.thangkieu.tick.data.Advanced
 import com.thangkieu.tick.data.BackupData
 import com.thangkieu.tick.data.BackupFiles
 import com.thangkieu.tick.data.BackupFormat
+import com.thangkieu.tick.data.DriveAuth
+import com.thangkieu.tick.data.DriveBackup
+import com.thangkieu.tick.data.DriveFile
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -176,6 +179,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val folder = s.weeklyFolder ?: return@launch
         if (System.currentTimeMillis() - s.lastBackupAt < WEEK_MS) return@launch
         backupToFolder(Uri.parse(folder))
+    }
+
+    // Google Drive. Each step takes a token from Google first; the screen shows Google's permission page when needed.
+
+    suspend fun driveAuth(): DriveAuth = DriveBackup.authorize(app)
+
+    private fun driveProblem(e: Throwable): String = when {
+        e is com.thangkieu.tick.data.DriveError && (e.code == 401 || e.code == 403) ->
+            "Google Drive turned Purrdo away (code ${e.code}). Try Disconnect, then Connect again."
+        e is com.thangkieu.tick.data.DriveError -> "Google Drive had a problem (code ${e.code}). Try again in a bit."
+        else -> "Purrdo couldn't reach Google Drive. Check your connection and try again."
+    }
+
+    /** Finishes connecting: remembers the account, turns the weekly backup on and saves the first copy. Null when all went well. */
+    suspend fun driveConnect(token: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            DriveBackup.folder(token)
+            repo.settingsStore.setDriveConnected(DriveBackup.email(token))
+        }.exceptionOrNull()?.let { return@withContext driveProblem(it) }
+        driveBackupNow(token)
+    }
+
+    /** Saves a backup to Drive now. Null when it went through, otherwise what to tell you. */
+    suspend fun driveBackupNow(token: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val data = repo.backupData()
+            val count = DriveBackup.upload(token, data)
+            repo.settingsStore.setDriveSaved(data.savedAt, count)
+        }.exceptionOrNull()?.let { driveProblem(it) }
+    }
+
+    /** The backups in your Drive folder, newest first, or the problem. */
+    suspend fun driveList(token: String): Result<List<DriveFile>> = withContext(Dispatchers.IO) {
+        runCatching { DriveBackup.list(token) }.recoverCatching { throw Exception(driveProblem(it)) }
+    }
+
+    suspend fun driveRead(token: String, id: String): BackupData? = withContext(Dispatchers.IO) {
+        runCatching { DriveBackup.read(token, id) }.getOrNull()
+    }
+
+    fun setDriveWeekly(on: Boolean) = viewModelScope.launch { repo.settingsStore.setDriveWeekly(on) }
+
+    /** Lets go of Drive. The backups already in Drive stay there. */
+    suspend fun driveDisconnect() = withContext(Dispatchers.IO) {
+        val auth = DriveBackup.authorize(app)
+        if (auth is DriveAuth.Token) DriveBackup.revoke(auth.token)
+        repo.settingsStore.clearDrive()
+    }
+
+    /**
+     * Runs when the app opens: saves the weekly Drive backup if a week has passed. It never shows Google's screen; if
+     * Google wants to ask again, that counts as a miss. True when this is the second miss in a row, so the screen can say so.
+     */
+    suspend fun driveWeeklyIfDue(): Boolean = withContext(Dispatchers.IO) {
+        val s = repo.settingsStore.current()
+        if (!s.driveConnected || !s.driveWeekly) return@withContext false
+        if (System.currentTimeMillis() - s.driveLastAt < WEEK_MS) return@withContext false
+        val ok = when (val a = DriveBackup.authorize(app)) {
+            is DriveAuth.Token -> driveBackupNow(a.token) == null
+            else -> false
+        }
+        if (ok) false else repo.settingsStore.addDriveFail() == 2
     }
 
     fun checkAi() = viewModelScope.launch {
