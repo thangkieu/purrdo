@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TaskEntity::class, ListEntity::class], version = 2, exportSchema = true)
+@Database(entities = [TaskEntity::class, ListEntity::class], version = 3, exportSchema = true)
 abstract class TickDatabase : RoomDatabase() {
     abstract fun dao(): TickDao
 
@@ -21,9 +21,16 @@ abstract class TickDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 3 adds priority. Every task you already have starts with no priority. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun get(context: Context): TickDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TickDatabase::class.java, "tick.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         // Starter lists, so the list chips aren't empty on first open.

@@ -16,6 +16,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
@@ -151,6 +152,9 @@ fun NewTaskSheet(
     var pickedList by remember { mutableStateOf<Long?>(null) }
     var dateMenu by remember { mutableStateOf(false) }
     var listMenu by remember { mutableStateOf(false) }
+    var prioMenu by remember { mutableStateOf(false) }
+    var prioTouched by remember { mutableStateOf(false) }
+    var pickedPrio by remember { mutableStateOf(0) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -173,6 +177,7 @@ fun NewTaskSheet(
     val title = parsed?.title ?: text.trim()
     var repeatOff by remember { mutableStateOf(false) }
     val repeat = parsed?.repeat?.takeIf { !repeatOff && date != null }
+    val priority = if (prioTouched) pickedPrio else parsed?.priority ?: 0
 
     fun submit() {
         if (text.isBlank()) return
@@ -184,6 +189,7 @@ fun NewTaskSheet(
                 remind = remind,
                 listId = listId,
                 repeatRule = repeat?.encode(),
+                priority = priority,
             ),
         )
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
@@ -224,11 +230,12 @@ fun NewTaskSheet(
                         auto = !dateTouched && parsed?.dueDate != null,
                         onClick = { dateMenu = true },
                     )
-                    DropdownMenu(expanded = dateMenu, onDismissRequest = { dateMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                        DropdownMenuItem(text = { Text("Today") }, onClick = { dateTouched = true; pickedDate = today; dateMenu = false })
-                        DropdownMenuItem(text = { Text("Tomorrow") }, onClick = { dateTouched = true; pickedDate = today.plusDays(1); dateMenu = false })
-                        DropdownMenuItem(text = { Text("Pick a date") }, onClick = { dateMenu = false; pickDate = true })
-                        DropdownMenuItem(text = { Text("No date") }, onClick = {
+                    TickMenu(dateMenu, { dateMenu = false }) {
+                        MenuRow("Today", selected = date == today, leading = { TodayIcon(size = 18.dp) }, onClick = { dateTouched = true; pickedDate = today; dateMenu = false })
+                        MenuRow("Tomorrow", selected = date == today.plusDays(1), leading = { Icon(TickIcons.CalendarBlank, null, Modifier.size(18.dp)) }, onClick = { dateTouched = true; pickedDate = today.plusDays(1); dateMenu = false })
+                        MenuRow("Pick a date", selected = date != null && date != today && date != today.plusDays(1), leading = { Icon(TickIcons.CalendarDots, null, Modifier.size(18.dp)) }, onClick = { dateMenu = false; pickDate = true })
+                        MenuDivider()
+                        MenuRow("No date", selected = date == null, leading = { EmptyDot() }, onClick = {
                             dateTouched = true; pickedDate = null; timeTouched = true; pickedMinute = null; dateMenu = false
                         })
                     }
@@ -260,17 +267,28 @@ fun NewTaskSheet(
                             auto = !listTouched && parsedListId != null,
                             onClick = { listMenu = true },
                         )
-                        DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                            DropdownMenuItem(text = { Text("No list") }, onClick = { listTouched = true; pickedList = null; listMenu = false })
+                        TickMenu(listMenu, { listMenu = false }) {
+                            MenuRow("No list", selected = listId == null, leading = { EmptyDot() }, onClick = { listTouched = true; pickedList = null; listMenu = false })
+                            MenuDivider()
                             lists.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(item.name) },
-                                    leadingIcon = { ListDot(item.color, size = 10.dp) },
+                                MenuRow(
+                                    item.name,
+                                    selected = listId == item.id,
+                                    leading = { ListDot(item.color, size = 10.dp) },
                                     onClick = { listTouched = true; pickedList = item.id; listMenu = false },
                                 )
                             }
                         }
                     }
+                }
+                Box {
+                    PickChip(
+                        icon = { PriorityFlag(priority, size = 18.dp, tint = if (priority > 0) null else LocalContentColor.current) },
+                        label = if (priority > 0) Priority.label(priority) else null,
+                        auto = !prioTouched && (parsed?.priority ?: 0) > 0,
+                        onClick = { prioMenu = true },
+                    )
+                    PriorityMenu(prioMenu, priority, { prioMenu = false }) { prioTouched = true; pickedPrio = it }
                 }
             }
             AnimatedVisibility(
@@ -813,6 +831,63 @@ fun NewListSheet(onDismiss: () -> Unit, onCreate: (String, Int) -> Unit) {
             Spacer(Modifier.height(2.dp))
             Button(onClick = { create() }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
                 Text("Create list", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
+/** Sort: three orders and the date headings switch. A pick applies straight away. */
+@Composable
+fun SortSheet(
+    mode: com.thangkieu.tick.data.SortMode,
+    groupByDate: Boolean,
+    onMode: (com.thangkieu.tick.data.SortMode) -> Unit,
+    onGroup: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Sort tasks", style = MaterialTheme.typography.headlineSmall)
+            com.thangkieu.tick.data.SortMode.entries.forEach { m ->
+                val on = m == mode
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable { onMode(m) }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    androidx.compose.material3.RadioButton(selected = on, onClick = null)
+                    Column(Modifier.weight(1f)) {
+                        Text(m.label + if (m == com.thangkieu.tick.data.SortMode.DatePriority) " (default)" else "", style = MaterialTheme.typography.titleMedium)
+                        Text(m.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onGroup(!groupByDate) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (mode == com.thangkieu.tick.data.SortMode.PriorityDate) "Group by priority" else "Group by date", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (mode == com.thangkieu.tick.data.SortMode.PriorityDate) "A heading for High, Medium, Low and No priority"
+                        else "Headings for Overdue, Today, Tomorrow and each day",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = groupByDate, onCheckedChange = onGroup)
             }
         }
     }

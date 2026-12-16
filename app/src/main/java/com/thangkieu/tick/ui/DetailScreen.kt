@@ -238,16 +238,26 @@ fun DetailScreen(
                             DetailRow(TickIcons.ListIcon, "List", current?.name ?: "None", onClick = { listMenu = true }) {
                                 if (current != null) ListDot(current.color, Modifier.padding(end = 12.dp), size = 10.dp)
                             }
-                            DropdownMenu(expanded = listMenu, onDismissRequest = { listMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                                DropdownMenuItem(text = { Text("None") }, onClick = { draft = draft.copy(listId = null); listMenu = false })
+                            TickMenu(listMenu, { listMenu = false }) {
+                                MenuRow("None", selected = draft.listId == null, leading = { EmptyDot() }, onClick = { draft = draft.copy(listId = null); listMenu = false })
+                                MenuDivider()
                                 lists.forEach { l ->
-                                    DropdownMenuItem(
-                                        text = { Text(l.name) },
-                                        leadingIcon = { ListDot(l.color, size = 10.dp) },
+                                    MenuRow(
+                                        l.name,
+                                        selected = draft.listId == l.id,
+                                        leading = { ListDot(l.color, size = 10.dp) },
                                         onClick = { draft = draft.copy(listId = l.id); listMenu = false },
                                     )
                                 }
                             }
+                        }
+                        Divider()
+                        Box {
+                            var prioMenu by remember { mutableStateOf(false) }
+                            DetailRow(TickIcons.FlagOutline, "Priority", Priority.label(draft.priority), onClick = { prioMenu = true }) {
+                                if (draft.priority > 0) PriorityFlag(draft.priority, Modifier.padding(end = 12.dp), size = 18.dp)
+                            }
+                            PriorityMenu(prioMenu, draft.priority, { prioMenu = false }) { draft = draft.copy(priority = it) }
                         }
                         Divider()
                         DetailRow(

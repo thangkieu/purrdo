@@ -13,6 +13,8 @@ data class Suggestion(
     val dueMinute: Int? = null,
     val listName: String? = null,
     val repeat: Repeat? = null,
+    /** 0 none, 1 low, 2 medium, 3 high. */
+    val priority: Int = 0,
 )
 
 /**
@@ -132,6 +134,19 @@ object RambleParser {
             repeat = Repeat(unitOf(m.groupValues[1].ifEmpty { m.groupValues[2] }))
         }
 
+        var priority = 0
+        // "high priority" anywhere; "urgent" or "important" only at the end, or at the start before a colon,
+        // so "important email to Sam" stays a title.
+        cut(Regex("\\s(?:(?:is|as|at|with)\\s+)?(?:(high|top|medium|med|normal|low)[\\s-]+priority|priority\\s*[:=]?\\s*(high|medium|low))\\b", RegexOption.IGNORE_CASE)) { m ->
+            priority = when ((m.groupValues[1].ifEmpty { m.groupValues[2] }).lowercase()) {
+                "high", "top" -> 3
+                "medium", "med", "normal" -> 2
+                else -> 1
+            }
+        }
+        if (priority == 0) cut(Regex("\\s(?:it'?s\\s+)?(urgent|important|asap)[!]*(?=\\s*$)", RegexOption.IGNORE_CASE)) { priority = 3 }
+        if (priority == 0) cut(Regex("^\\s(urgent|important|asap)\\s*:", RegexOption.IGNORE_CASE)) { priority = 3 }
+
         cut(Regex("\\s(?:by|on|for)?\\s*(today|tonight|this (?:morning|afternoon|evening))\\b", RegexOption.IGNORE_CASE)) {
             date = today
             when (it.groupValues[1].lowercase()) {
@@ -178,6 +193,9 @@ object RambleParser {
         }
         cut(Regex("\\s(?:at|by|around)?\\s*(noon|midday)\\b", RegexOption.IGNORE_CASE)) { minute = 12 * 60 }
 
+        // "urgent" can end the clause once the day and time words are gone: "call bank urgent tomorrow".
+        if (priority == 0) cut(Regex("\\s(?:it'?s\\s+)?(urgent|important|asap)[!]*(?=\\s*$)", RegexOption.IGNORE_CASE)) { priority = 3 }
+
         var title = s.trim()
         repeat(6) {
             val lower = title.lowercase()
@@ -213,7 +231,7 @@ object RambleParser {
             ?: listNames.firstOrNull { it.equals("Groceries", true) || it.equals("Shopping", true) }?.takeIf { words.any { w -> w in groceryWords } }
             ?: listNames.firstOrNull { it.equals("Work", true) }?.takeIf { words.any { w -> w in workWords } }
 
-        return Suggestion(title = title, dueDate = date, dueMinute = minute, listName = list, repeat = repeat)
+        return Suggestion(title = title, dueDate = date, dueMinute = minute, listName = list, repeat = repeat, priority = priority)
     }
 
     private fun unitOf(w: String): RepeatUnit = when (w.lowercase()) {

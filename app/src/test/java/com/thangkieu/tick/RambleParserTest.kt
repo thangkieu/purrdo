@@ -121,4 +121,25 @@ class RambleParserTest {
         assertEquals(today.plusDays(1), got[0].dueDate)
         assertEquals(15 * 60, got[0].dueMinute)
     }
+
+    @Test
+    fun readsPriorityWords() {
+        val high = RambleParser.parseOne("pay rent tomorrow high priority", today, lists)!!
+        assertEquals("Pay rent", high.title)
+        assertEquals(3, high.priority)
+        assertEquals(today.plusDays(1), high.dueDate)
+        assertEquals(1, RambleParser.parseOne("water plants low priority", today, lists)!!.priority)
+        assertEquals(2, RambleParser.parseOne("book dentist medium priority", today, lists)!!.priority)
+        val urgent = RambleParser.parseOne("call the bank urgent", today, lists)!!
+        assertEquals("Call the bank", urgent.title)
+        assertEquals(3, urgent.priority)
+        assertEquals(3, RambleParser.parseOne("Urgent: renew passport", today, lists)!!.priority)
+    }
+
+    @Test
+    fun keepsImportantInsideATitle() {
+        val got = RambleParser.parseOne("send important email to Sam", today, lists)!!
+        assertEquals("Send important email to Sam", got.title)
+        assertEquals(0, got.priority)
+    }
 }

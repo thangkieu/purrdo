@@ -59,9 +59,11 @@ fun CheckCircle(
     modifier: Modifier = Modifier,
     size: Dp = 26.dp,
     label: String = "",
+    /** The ring colour when not done, e.g. the task's priority colour. */
+    ring: Color? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.onSurfaceVariant
+    val outline = ring ?: MaterialTheme.colorScheme.onSurfaceVariant
     val onPrimary = MaterialTheme.colorScheme.onPrimary
     val fill by animateFloatAsState(
         if (checked) 1f else 0f,

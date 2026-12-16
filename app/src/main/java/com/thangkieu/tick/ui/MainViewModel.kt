@@ -12,6 +12,7 @@ import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.FallingEffect
 import com.thangkieu.tick.data.ThemeMode
+import com.thangkieu.tick.data.SortMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.TickRepository
@@ -100,6 +101,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setFalling(effect: FallingEffect) = viewModelScope.launch { repo.settingsStore.setFalling(effect) }
 
     fun setShowCompleted(on: Boolean) = viewModelScope.launch { repo.settingsStore.setShowCompleted(on) }
+
+    fun setSortMode(mode: SortMode) = viewModelScope.launch { repo.settingsStore.setSortMode(mode) }
+
+    fun setGroupByDate(on: Boolean) = viewModelScope.launch { repo.settingsStore.setGroupByDate(on) }
 
     fun setBlur(level: Float) = viewModelScope.launch { repo.settingsStore.setBlur(level) }
 
@@ -268,7 +273,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val timed = rules.count { it.dueDate != null || it.dueMinute != null }
             if (ai != null && !(rules.size > ai.size && timed > ai.size)) {
                 // The model doesn't read repeats, so take them from the rules when the tasks line up.
-                val merged = if (ai.size == rules.size) ai.mapIndexed { i, a ->
+                // Same for priority words.
+                val merged = if (ai.size == rules.size) ai.mapIndexed { i, a0 ->
+                    val a = if (rules[i].priority > 0) a0.copy(priority = rules[i].priority, title = rules[i].title.takeIf { a0.title.contains(Regex("(?i)priority|urgent|important|asap")) } ?: a0.title) else a0
                     val r = rules[i].repeat ?: return@mapIndexed a
                     a.copy(repeat = r, dueDate = r.firstOnOrAfter(a.dueDate ?: rules[i].dueDate ?: today))
                 } else ai

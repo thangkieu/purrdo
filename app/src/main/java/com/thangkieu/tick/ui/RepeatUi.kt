@@ -165,9 +165,9 @@ fun CustomRepeatDialog(anchor: LocalDate, initial: Repeat?, onDismiss: () -> Uni
                                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                             }
                         }
-                        DropdownMenu(expanded = unitMenu, onDismissRequest = { unitMenu = false }, shape = MenuShape, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+                        TickMenu(unitMenu, { unitMenu = false }) {
                             RepeatUnit.entries.forEach { u ->
-                                DropdownMenuItem(text = { Text(if (every == 1) u.one else u.many) }, onClick = { unit = u; unitMenu = false })
+                                MenuRow(if (every == 1) u.one else u.many, selected = u == unit, onClick = { unit = u; unitMenu = false })
                             }
                         }
                     }

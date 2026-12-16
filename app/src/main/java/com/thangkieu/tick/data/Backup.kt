@@ -48,7 +48,8 @@ object BackupFormat {
                         .put("done", t.done)
                         .put("doneAt", t.doneAt ?: JSONObject.NULL)
                         .put("createdAt", t.createdAt)
-                        .put("repeat", t.repeatRule ?: JSONObject.NULL),
+                        .put("repeat", t.repeatRule ?: JSONObject.NULL)
+                        .put("priority", t.priority),
                 )
             }
         })
@@ -67,7 +68,9 @@ object BackupFormat {
                     .put("photoX", s.photoX.toDouble())
                     .put("photoY", s.photoY.toDouble())
                     .put("falling", s.falling.name)
-                    .put("showCompleted", s.showCompleted),
+                    .put("showCompleted", s.showCompleted)
+                    .put("sort", s.sortMode.name)
+                    .put("groupByDate", s.groupByDate),
             )
         }
         return root.toString(1)
@@ -100,6 +103,7 @@ object BackupFormat {
                     doneAt = o.optLongOrNull("doneAt"),
                     createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                     repeatRule = o.optStringOrNull("repeat")?.takeIf { Repeat.decode(it) != null },
+                    priority = o.optInt("priority", 0).coerceIn(0, 3),
                 )
             }
         }
@@ -117,6 +121,8 @@ object BackupFormat {
                 photoY = o.optDouble("photoY", 0.0).toFloat(),
                 falling = FallingEffect.from(o.optString("falling")),
                 showCompleted = o.optBoolean("showCompleted"),
+                sortMode = SortMode.from(o.optString("sort")),
+                groupByDate = o.optBoolean("groupByDate", true),
             )
         }
         BackupData(root.optLong("savedAt"), tasks, lists, settings)

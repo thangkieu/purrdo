@@ -106,6 +106,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.data.SortMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -120,7 +121,7 @@ private fun doneOn(t: TaskEntity, day: LocalDate): Boolean {
 }
 
 /** Which tasks a view shows. Done tasks in Today only count if they were finished today. */
-fun visibleTasks(all: List<TaskEntity>, filter: Filter, today: LocalDate): Pair<List<TaskEntity>, List<TaskEntity>> {
+fun visibleTasks(all: List<TaskEntity>, filter: Filter, today: LocalDate, sort: SortMode = SortMode.DatePriority): Pair<List<TaskEntity>, List<TaskEntity>> {
     val t = today.toEpochDay()
     val match: (TaskEntity) -> Boolean = when (filter) {
         Filter.Today -> { x -> x.dueDate != null && x.dueDate <= t && (!x.done || doneOn(x, today)) }
@@ -129,7 +130,7 @@ fun visibleTasks(all: List<TaskEntity>, filter: Filter, today: LocalDate): Pair<
         is Filter.InList -> { x -> x.listId == filter.id }
     }
     val shown = all.filter(match)
-    return shown.filter { !it.done } to shown.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
+    return sortOpen(shown.filter { !it.done }, sort) to shown.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
 }
 
 @Composable
@@ -156,9 +157,19 @@ fun TaskListScreen(
     onHoldStart: () -> Boolean,
     onHoldEnd: () -> Unit,
     onBandBottom: (Int) -> Unit = {},
+    sortMode: SortMode = SortMode.DatePriority,
+    groupByDate: Boolean = true,
+    onSort: () -> Unit = {},
 ) {
     val today = LocalDate.now()
-    val (open, done) = remember(tasks, filter, today) { visibleTasks(tasks, filter, today) }
+    val (open, done) = remember(tasks, filter, today, sortMode) { visibleTasks(tasks, filter, today, sortMode) }
+    val groups = remember(open, today, sortMode, groupByDate, filter) {
+        if (!groupByDate) emptyList()
+        else groupOpen(open, today, sortMode).let { g ->
+            // On Today, a single heading would only repeat the title, so leave it off.
+            if (filter == Filter.Today && g.size == 1 && g[0].kind == GroupKind.Today) emptyList() else g
+        }
+    }
     val listsById = remember(lists) { lists.associateBy { it.id } }
     val doneOpen = showCompleted
     var confirmDelete by remember { mutableStateOf<ListEntity?>(null) }
@@ -210,7 +221,7 @@ fun TaskListScreen(
         // The header adds the status bar space itself, so the screen doesn't add it a second time.
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.onGloballyPositioned { onBandBottom(it.boundsInRoot().bottom.roundToInt()) }) {
-                Header(filter, lists, open.size, done.size, onColours, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
+                Header(filter, lists, open.size, done.size, onColours, onSort, onDeleteList = { id -> confirmDelete = lists.firstOrNull { it.id == id } })
             }
             FilterRow(filter, lists, tasks, today, onFilter, onNewList)
             Spacer(Modifier.height(4.dp))
@@ -224,7 +235,7 @@ fun TaskListScreen(
                         EmptyState(doneCount = done.size, filter = filter, modifier = Modifier.animateItem())
                     }
                 }
-                taskItems(open) { index, t ->
+                val openRow: @Composable androidx.compose.foundation.lazy.LazyItemScope.(Int, TaskEntity) -> Unit = { index, t ->
                     SwipeRow(
                         task = t,
                         list = t.listId?.let { listsById[it] },
@@ -239,6 +250,18 @@ fun TaskListScreen(
                         askBeforeDelete = askBeforeDelete,
                         onOpen = onOpen,
                     )
+                }
+                if (groups.isEmpty()) {
+                    taskItems(open, content = openRow)
+                } else {
+                    var start = 0
+                    groups.forEachIndexed { gi, g ->
+                        item(key = "group-${g.key}", contentType = "group") {
+                            GroupHeading(g, first = gi == 0, modifier = Modifier.animateItem())
+                        }
+                        taskItems(g.tasks, offset = start, content = openRow)
+                        start += g.tasks.size
+                    }
                 }
                 if (done.isNotEmpty()) {
                     item(key = "done-header") {
@@ -272,13 +295,45 @@ fun TaskListScreen(
 /** Small helper so both sections share the same keyed rows, which lets a row glide between them. */
 private fun androidx.compose.foundation.lazy.LazyListScope.taskItems(
     tasks: List<TaskEntity>,
+    offset: Int = 0,
     content: @Composable androidx.compose.foundation.lazy.LazyItemScope.(Int, TaskEntity) -> Unit,
 ) {
-    items(count = tasks.size, key = { tasks[it].id }, contentType = { "task" }) { i -> content(i, tasks[i]) }
+    items(count = tasks.size, key = { tasks[it].id }, contentType = { "task" }) { i -> content(offset + i, tasks[i]) }
+}
+
+/** A day (or priority) heading in the list, with how many tasks sit under it. */
+@Composable
+private fun GroupHeading(group: TaskGroup, first: Boolean, modifier: Modifier = Modifier) {
+    val ink = LocalHeaderInk.current
+    val halo = ink?.let { Shadow(it.halo, Offset.Zero, 12f) }
+    val soft = ink?.soft ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val main = when (group.kind) {
+        GroupKind.Overdue -> MaterialTheme.colorScheme.error
+        GroupKind.Today -> ink?.main ?: MaterialTheme.colorScheme.primary
+        else -> ink?.main ?: MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = if (first) 0.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (group.kind == GroupKind.Priority) PriorityFlag(group.tasks.first().priority, size = 14.dp)
+        Text(
+            group.label,
+            style = MaterialTheme.typography.titleSmall.copy(shadow = halo),
+            fontWeight = FontWeight.SemiBold,
+            color = main,
+        )
+        Text(
+            group.tasks.size.toString(),
+            style = MaterialTheme.typography.labelMedium.copy(shadow = halo),
+            color = soft,
+        )
+    }
 }
 
 @Composable
-private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, doneCount: Int, onColours: () -> Unit, onDeleteList: (Long) -> Unit) {
+private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, doneCount: Int, onColours: () -> Unit, onSort: () -> Unit, onDeleteList: (Long) -> Unit) {
     val title = when (filter) {
         Filter.Today -> "Today"
         Filter.Upcoming -> "Upcoming"
@@ -300,6 +355,9 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 color = if (overPhoto) mainInk else softInk,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(onClick = onSort) {
+                Icon(TickIcons.Sort, contentDescription = "Sort", tint = iconInk)
+            }
             IconButton(onClick = onColours) {
                 Icon(TickIcons.Tune, contentDescription = "Settings", tint = iconInk)
             }
@@ -332,15 +390,11 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                     IconButton(onClick = { menu = true }, modifier = Modifier.padding(start = 4.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "List options", tint = softInk)
                     }
-                    DropdownMenu(
-                        expanded = menu,
-                        onDismissRequest = { menu = false },
-                        shape = MenuShape,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    TickMenu(menu, { menu = false }) {
+                        MenuRow(
+                            "Delete list",
+                            color = MaterialTheme.colorScheme.error,
+                            leading = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp)) },
                             onClick = { menu = false; onDeleteList(filter.id) },
                         )
                     }
@@ -570,7 +624,12 @@ fun TaskRow(
             Modifier.heightIn(min = 64.dp).padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CheckCircle(checked = task.done, onToggle = onToggle, label = task.title)
+            CheckCircle(
+                checked = task.done,
+                onToggle = onToggle,
+                label = task.title,
+                ring = if (task.priority > 0 && !task.done) Priority.color(task.priority) else null,
+            )
             Column(Modifier.weight(1f).padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 StrikeText(
                     text = task.title,
@@ -607,6 +666,7 @@ fun TaskRow(
                     }
                 }
             }
+            if (task.priority > 0 && !task.done) PriorityFlag(task.priority, Modifier.padding(start = 8.dp), size = 16.dp)
         }
     }
 }

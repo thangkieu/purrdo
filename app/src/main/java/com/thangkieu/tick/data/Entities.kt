@@ -1,5 +1,6 @@
 package com.thangkieu.tick.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -22,6 +23,8 @@ data class TaskEntity(
     val createdAt: Long = System.currentTimeMillis(),
     /** How the task repeats, as [Repeat.encode] writes it, or null when it doesn't. */
     val repeatRule: String? = null,
+    /** 0 none, 1 low, 2 medium, 3 high. */
+    @ColumnInfo(defaultValue = "0") val priority: Int = 0,
 )
 
 @Entity(tableName = "lists")

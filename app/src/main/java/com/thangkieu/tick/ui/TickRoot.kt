@@ -94,6 +94,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     var newTask by rememberSaveable { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var colours by rememberSaveable { mutableStateOf(false) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
     // Fitting a photo: a newly picked one waits in a side file until you tap Use this background.
     var adjusting by rememberSaveable { mutableStateOf(false) }
     var adjustingNew by rememberSaveable { mutableStateOf(false) }
@@ -365,6 +366,9 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onHoldStart = ::holdStart,
                             onHoldEnd = ::holdEnd,
                             onBandBottom = { bandBottom = it },
+                            sortMode = s.sortMode,
+                            groupByDate = s.groupByDate,
+                            onSort = { sorting = true },
                         )
                     } else {
                         DetailScreen(
@@ -498,6 +502,15 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                         else { colours = false; pendingFromSafety = true; pendingRestore = data }
                     }
                 },
+            )
+        }
+        if (sorting) {
+            SortSheet(
+                mode = s.sortMode,
+                groupByDate = s.groupByDate,
+                onMode = vm::setSortMode,
+                onGroup = vm::setGroupByDate,
+                onDismiss = { sorting = false },
             )
         }
         driveFiles?.let { files ->

@@ -142,6 +142,7 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, heard: String, onCl
                 remind = k.s.dueDate != null || k.s.dueMinute != null,
                 listId = k.s.listName?.let { names[it.lowercase()]?.id },
                 repeatRule = k.s.repeat?.encode(),
+                priority = k.s.priority,
             )
         }
         if (keep.isEmpty()) return
@@ -382,6 +383,7 @@ private fun ReviewStage(
                     meta = listOfNotNull(
                         k.s.dueDate?.let { formatDay(it, today) + (k.s.dueMinute?.let { m -> ", " + formatMinute(m) } ?: "") } ?.let { it + (k.s.repeat?.let { r -> ", " + r.short().lowercase() } ?: "") } ?: "No date",
                         k.s.listName,
+                        Priority.label(k.s.priority).takeIf { k.s.priority > 0 }?.let { "$it priority" },
                     ).joinToString(" · "),
                     dot = lists.firstOrNull { it.name.equals(k.s.listName, true) }?.color,
                     modifier = Modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 32.dp.toPx() },

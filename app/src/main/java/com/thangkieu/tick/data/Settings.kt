@@ -67,6 +67,17 @@ enum class FallingEffect(val label: String) {
     }
 }
 
+/** How the open tasks are put in order. */
+enum class SortMode(val label: String, val hint: String) {
+    DatePriority("Date, then priority", "Each day shows High first, then by time"),
+    DateTime("Date, then time", "Today's order: by time"),
+    PriorityDate("Priority, then date", "All High tasks first, whatever the day");
+
+    companion object {
+        fun from(name: String?): SortMode = entries.firstOrNull { it.name == name } ?: DatePriority
+    }
+}
+
 data class AppSettings(
     val color: AppColor = AppColor.Ocean,
     val matchWallpaper: Boolean = false,
@@ -100,6 +111,9 @@ data class AppSettings(
     val driveCount: Int = 0,
     /** Weekly Drive backups that didn't go through in a row. */
     val driveFails: Int = 0,
+    val sortMode: SortMode = SortMode.DatePriority,
+    /** Headings for each day (or each priority when sorting by priority first). */
+    val groupByDate: Boolean = true,
 ) {
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
@@ -130,6 +144,8 @@ class SettingsStore(private val context: Context) {
     private val driveWeeklyKey = booleanPreferencesKey("drive_weekly")
     private val driveLastKey = longPreferencesKey("drive_last_at")
     private val driveCountKey = androidx.datastore.preferences.core.intPreferencesKey("drive_count")
+    private val sortKey = stringPreferencesKey("sort_mode")
+    private val groupKey = booleanPreferencesKey("group_by_date")
     private val driveFailsKey = androidx.datastore.preferences.core.intPreferencesKey("drive_fails")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
@@ -156,6 +172,8 @@ class SettingsStore(private val context: Context) {
             driveLastAt = it[driveLastKey] ?: 0L,
             driveCount = it[driveCountKey] ?: 0,
             driveFails = it[driveFailsKey] ?: 0,
+            sortMode = SortMode.from(it[sortKey]),
+            groupByDate = it[groupKey] ?: true,
         )
     }
 
@@ -191,6 +209,14 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setShowCompleted(on: Boolean) {
         context.settingsStore.edit { it[showCompletedKey] = on }
+    }
+
+    suspend fun setSortMode(mode: SortMode) {
+        context.settingsStore.edit { it[sortKey] = mode.name }
+    }
+
+    suspend fun setGroupByDate(on: Boolean) {
+        context.settingsStore.edit { it[groupKey] = on }
     }
 
     suspend fun setBlur(level: Float) {
@@ -251,6 +277,8 @@ class SettingsStore(private val context: Context) {
             it[photoXKey] = b.photoX
             it[photoYKey] = b.photoY
             it[backdropKey] = b.backdrop.name
+            it[sortKey] = b.sortMode.name
+            it[groupKey] = b.groupByDate
         }
     }
 
