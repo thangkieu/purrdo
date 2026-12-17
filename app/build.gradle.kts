@@ -19,6 +19,7 @@ android {
         // A v* tag builds that exact version (v1.1.0 -> 1.1.0); other builds are 1.1.<run number>.
         versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.matches(Regex("v\\d+(\\.\\d+)*")) }?.removePrefix("v")
             ?: ("1.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // One shared key, kept in the repo, so each new build installs over the last one.
@@ -87,4 +88,7 @@ dependencies {
     implementation(libs.play.services.auth)
 
     testImplementation(libs.junit)
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 }

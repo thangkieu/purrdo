@@ -5,10 +5,10 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.TextLayoutResult
-import java.nio.ByteBuffer
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
@@ -102,22 +102,21 @@ fun Modifier.pileAnchor(key: String, corner: Dp = 0.dp, light: Boolean = false, 
     }
 }
 
-/** The tops of the letters: the text's outline drawn once into a small mask, read column by column. */
-private fun textSkyline(layout: TextLayoutResult): FloatArray? {
-    val n = layout.layoutInput.text.length
+/**
+ * The tops of the letters: the glyphs painted once (no shadow) into a small offscreen image, read
+ * column by column. (getPathForRange can't be used here: it gives the selection boxes, not the letters.)
+ */
+internal fun textSkyline(layout: TextLayoutResult): FloatArray? {
     val w = layout.size.width
     val h = layout.size.height
-    if (n == 0 || w <= 0 || h <= 0) return null
-    val path = layout.getPathForRange(0, n).asAndroidPath()
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
-    android.graphics.Canvas(bmp).drawPath(path, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG))
-    val row = bmp.rowBytes
-    val buf = ByteArray(row * h)
-    bmp.copyPixelsToBuffer(ByteBuffer.wrap(buf))
-    bmp.recycle()
+    if (layout.layoutInput.text.isEmpty() || w <= 0 || h <= 0) return null
+    val img = ImageBitmap(w, h, ImageBitmapConfig.Argb8888)
+    layout.multiParagraph.paint(androidx.compose.ui.graphics.Canvas(img), color = Color.Black, shadow = Shadow.None)
+    val px = IntArray(w * h)
+    img.readPixels(px)
     return FloatArray(w) { x ->
         var top = Float.NaN
-        for (y in 0 until h) if ((buf[y * row + x].toInt() and 0xFF) > 127) { top = y.toFloat(); break }
+        for (y in 0 until h) if ((px[y * w + x] ushr 24) > 127) { top = y.toFloat(); break }
         top
     }
 }
