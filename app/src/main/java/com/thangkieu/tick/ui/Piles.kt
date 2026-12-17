@@ -1,6 +1,18 @@
 package com.thangkieu.tick.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.TextLayoutResult
+import java.nio.ByteBuffer
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -26,10 +38,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -51,23 +60,66 @@ import kotlin.random.Random
  * the voice button) and a shake knocks them off. Nothing here runs unless the switch is on.
  */
 
-/** Where each spot sits on screen, and how far below its top edge the pile rests (the title's letters start a little lower). */
+/** Where each spot sits on screen and the shape of its top edge. */
 @Stable
 class PileAnchors {
-    internal class Spot(val owner: Any, val rect: Rect, val inset: Dp, val corner: Dp)
+    /** [sky]: for each pixel column of [rect], how far down its first solid pixel is (NaN = empty). */
+    internal class Spot(val owner: Any, val rect: Rect, val sky: FloatArray, val narrow: Boolean, val light: Boolean)
     internal val spots = mutableStateMapOf<String, Spot>()
 }
 
 val LocalPileAnchors = staticCompositionLocalOf<PileAnchors?> { null }
 
-/** Marks this element as a place things can pile up. Does nothing while the switch is off. */
-fun Modifier.pileAnchor(key: String, inset: Dp = 0.dp, corner: Dp = 0.dp): Modifier = composed {
+/**
+ * Marks this element as a place things can pile up. Does nothing while the switch is off.
+ * Give [text] for a Text, so things rest on the tops of its letters; otherwise the element is
+ * taken as a rounded rectangle with [corner]. [light] is for a pale surface, where snow needs a
+ * little more shading to stand out.
+ */
+fun Modifier.pileAnchor(key: String, corner: Dp = 0.dp, light: Boolean = false, text: TextLayoutResult? = null): Modifier = composed {
     val anchors = LocalPileAnchors.current ?: return@composed this
     val owner = remember { Any() }
+    var at by remember { mutableStateOf<Rect?>(null) }
+    val density = LocalDensity.current
+    val w = at?.width?.roundToInt() ?: 0
+    val sky = remember(text, w, corner) {
+        when {
+            w <= 0 -> null
+            text != null -> textSkyline(text)
+            else -> PileShape.roundedRectSkyline(w, with(density) { corner.toPx() })
+        }
+    }
     DisposableEffect(anchors, key) {
         onDispose { if (anchors.spots[key]?.owner === owner) anchors.spots.remove(key) }
     }
-    this.onGloballyPositioned { anchors.spots[key] = PileAnchors.Spot(owner, it.boundsInRoot(), inset, corner) }
+    val rect = at
+    SideEffect {
+        if (rect != null && sky != null) anchors.spots[key] = PileAnchors.Spot(owner, rect, sky, narrow = text != null, light = light)
+    }
+    this.onGloballyPositioned {
+        val r = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat()))
+        if (r != at) at = r
+    }
+}
+
+/** The tops of the letters: the text's outline drawn once into a small mask, read column by column. */
+private fun textSkyline(layout: TextLayoutResult): FloatArray? {
+    val n = layout.layoutInput.text.length
+    val w = layout.size.width
+    val h = layout.size.height
+    if (n == 0 || w <= 0 || h <= 0) return null
+    val path = layout.getPathForRange(0, n).asAndroidPath()
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+    android.graphics.Canvas(bmp).drawPath(path, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG))
+    val row = bmp.rowBytes
+    val buf = ByteArray(row * h)
+    bmp.copyPixelsToBuffer(ByteBuffer.wrap(buf))
+    bmp.recycle()
+    return FloatArray(w) { x ->
+        var top = Float.NaN
+        for (y in 0 until h) if ((buf[y * row + x].toInt() and 0xFF) > 127) { top = y.toFloat(); break }
+        top
+    }
 }
 
 /**
@@ -130,14 +182,28 @@ private fun maxPieces(effect: FallingEffect, key: String): Int = when (effect) {
     FallingEffect.Blossoms -> when (key) { "title" -> 4; "voice" -> 2; else -> 6 }
     else -> 0
 }
-private fun snowHeight(key: String): Dp = when (key) { "title" -> 8.dp; "voice" -> 7.dp; else -> 9.dp }
+private fun snowMax(key: String): Dp = when (key) { "title" -> 6.5.dp; "voice" -> 10.dp; else -> 12.dp }
+
+/** What a spot looks like at one fill level, kept until the fill or the spot changes. */
+private class Drawn(
+    val spot: PileAnchors.Spot,
+    val step: Int,
+    val thick: FloatArray?,
+    val image: ImageBitmap?,
+    val imageTop: Float,
+    val pieces: List<PileShape.Piece>,
+)
+
+/** One thing knocked off by a shake: where it started, in root pixels. */
+private class Loose(val at: Offset, val size: Float, val color: Int)
 
 /** What was on the spots at the moment of a shake, so it can tumble off. */
-private class Drop(val fill: Float, val spots: Map<String, Rect>)
+private class Drop(val loose: List<Loose>)
 
 /**
- * Draws the piles over the screen. Between shakes it only redraws twice a second, as the piles grow;
- * after a shake it runs for about a second while the clumps fall, then goes quiet again.
+ * Draws the piles over the screen. Between shakes it only redraws twice a second, as the piles grow,
+ * and only rebuilds a pile's picture when it has visibly grown; after a shake it runs for about a
+ * second while things fall, then goes quiet again.
  */
 @Composable
 fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifier: Modifier = Modifier) {
@@ -146,6 +212,7 @@ fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifi
     var drop by remember { mutableStateOf<Drop?>(null) }
     var dropT by remember { mutableFloatStateOf(0f) }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val drawn = remember(effect) { HashMap<String, Drawn>() }
     val view = LocalView.current
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -160,9 +227,10 @@ fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifi
     }
     OnShake {
         if (fill > 0.03f && drop == null) {
-            drop = Drop(fill, anchors.spots.mapValues { (_, s) -> s.rect.deflateTop(with(density) { s.inset.toPx() }) })
+            drop = Drop(loosen(effect, drawn, density.density))
             fill = 0f
             dropT = 0f
+            drawn.clear()
             Haptics.release(view)
         }
     }
@@ -178,110 +246,169 @@ fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifi
         drop = null
     }
 
-    val outline = if (dark) Color(0xFFCFE3EE) else Color(0xFF8FAAB8)
     Canvas(modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         val d = drop
         if (d != null) {
-            for ((key, r) in d.spots) drawFalling(effect, key, r.translate(-origin), d.fill, dropT, outline)
+            drawFalling(effect, d, dropT, origin)
             return@Canvas
         }
         if (fill <= 0f) return@Canvas
-        for ((key, s) in anchors.spots) {
-            val r = s.rect.translate(-origin).deflateTop(s.inset.toPx())
-            val side = s.corner.toPx() * 0.45f
-            val area = Rect(r.left + side, r.top, r.right - side, r.bottom)
-            if (area.width <= 0f) continue
-            when (effect) {
-                FallingEffect.Snow -> drawSnowPile(area, snowHeight(key).toPx() * fill, key.hashCode(), outline)
-                FallingEffect.Leaves, FallingEffect.Blossoms -> drawSettled(effect, key, area, (fill * maxPieces(effect, key) + 0.15f).toInt())
-                FallingEffect.Off -> {}
+        // Rebuild a pile's picture about every 1% of growth, not on every frame.
+        val step = (fill * 100).toInt()
+        for ((key, spot) in anchors.spots) {
+            val old = drawn[key]
+            val p = if (old == null || old.spot !== spot || old.step != step) build(effect, key, spot, fill, step, dark).also { drawn[key] = it } else old
+            val at = spot.rect.topLeft - origin
+            val img = p.image
+            if (img != null) drawImage(img, Offset(at.x, at.y + p.imageTop))
+            if (p.pieces.isNotEmpty()) drawPieces(effect, at, spot.sky, p.pieces, (fill * maxPieces(effect, key) + 0.15f).toInt())
+        }
+    }
+}
+
+private fun DrawScope.build(effect: FallingEffect, key: String, spot: PileAnchors.Spot, fill: Float, step: Int, dark: Boolean): Drawn {
+    val dp = density
+    return when (effect) {
+        FallingEffect.Snow -> {
+            val thick = PileShape.snowThickness(spot.sky, fill, snowMax(key).toPx(), dp, key.hashCode(), spot.narrow)
+            val (img, top) = snowImage(spot.sky, thick, dp, strong = spot.light || spot.narrow, rim = !dark) ?: (null to 0f)
+            Drawn(spot, step, thick, img, top, emptyList())
+        }
+        FallingEffect.Leaves, FallingEffect.Blossoms -> {
+            val colors = if (effect == FallingEffect.Leaves) leafColors.size else blossomColors.size
+            Drawn(spot, step, null, null, 0f, PileShape.pieces(spot.sky, maxPieces(effect, key), dp, key.hashCode() * 7 + effect.ordinal, colors))
+        }
+        FallingEffect.Off -> Drawn(spot, step, null, null, 0f, emptyList())
+    }
+}
+
+/**
+ * Paints the snow into a small picture: white on top, a little blue underneath where it's in its own
+ * shade, a soft top edge, and a faint shadow on the surface just under it. No outline.
+ */
+private fun snowImage(sky: FloatArray, thick: FloatArray, dp: Float, strong: Boolean, rim: Boolean): Pair<ImageBitmap, Float>? {
+    var minY = Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    var first = -1
+    var last = -1
+    for (c in sky.indices) {
+        if (thick[c] <= 0f) continue
+        if (first < 0) first = c
+        last = c
+        minY = minOf(minY, sky[c] - thick[c])
+        maxY = maxOf(maxY, sky[c])
+    }
+    if (first < 0) return null
+    val shadowEnd = 1.7f * dp
+    val top = floor(minY).toInt() - 1
+    val h = (ceil(maxY + shadowEnd).toInt() + 1 - top).coerceAtLeast(1)
+    val w = sky.size
+    val px = IntArray(w * h)
+    val shadeMax = if (strong) 0.75f else 0.42f
+    val shadowMax = if (strong) 0.12f else 0.2f
+    val contact = 0.45f * dp
+    for (c in first..last) {
+        val th = thick[c]
+        if (th <= 0f) continue
+        val s = sky[c]
+        val y0 = s - th
+        for (row in 0 until h) {
+            val y = (top + row).toFloat()
+            var argb = 0
+            if (y <= s + contact) {
+                val a = (y + 1f - y0).coerceIn(0f, 1f)
+                if (a > 0f) {
+                    val depth = ((y - y0) / th).coerceIn(0f, 1f)
+                    var shade = depth.pow(1.4f) * shadeMax
+                    // On a light background, a faint rim along the top so the snow doesn't vanish.
+                    if (rim && y - y0 < dp) shade = maxOf(shade, 0.5f)
+                    val r = 255 - ((255 - 178) * shade).toInt()
+                    val g = 255 - ((255 - 202) * shade).toInt()
+                    val b = 255 - ((255 - 224) * shade).toInt()
+                    argb = ((a * 255).toInt() shl 24) or (r shl 16) or (g shl 8) or b
+                }
+            } else if (y < s + shadowEnd) {
+                val a = shadowMax * ((s + shadowEnd - y) / (shadowEnd - contact)).coerceIn(0f, 1f)
+                argb = ((a * 255).toInt() shl 24) or (0x14 shl 16) or (0x28 shl 8) or 0x46
             }
+            if (argb != 0) px[row * w + c] = argb
         }
     }
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    bmp.setPixels(px, 0, w, 0, 0, w, h)
+    return bmp.asImageBitmap() to top.toFloat()
 }
 
-private fun Rect.deflateTop(by: Float) = Rect(left, top + by, right, bottom)
-
-/** A soft mound of snow sitting on the top edge of [area]. */
-private fun DrawScope.drawSnowPile(area: Rect, height: Float, seed: Int, outline: Color) {
-    if (height < 0.6f) return
-    val rnd = Random(seed)
-    val n = 7
-    val tops = FloatArray(n + 1) { i ->
-        val edge = minOf(i, n - i)
-        val h = if (edge == 0) 0.15f else (0.35f + 0.65f * rnd.nextFloat()) * if (edge == 1) 0.75f else 1f
-        area.top - height * h
-    }
-    val path = Path().apply {
-        moveTo(area.left, area.top + 1f)
-        lineTo(area.left, tops[0])
-        for (i in 1..n) {
-            val x0 = area.left + area.width * (i - 1) / n
-            val x1 = area.left + area.width * i / n
-            val cx = (x0 + x1) / 2f
-            cubicTo(cx, tops[i - 1], cx, tops[i], x1, tops[i])
-        }
-        lineTo(area.right, area.top + 1f)
-        close()
-    }
-    drawPath(path, Color.White.copy(alpha = 0.96f))
-    drawPath(path, outline.copy(alpha = 0.8f), style = Stroke(1f))
-}
-
-/** Leaves or petals lying along the top edge of [area]. */
-private fun DrawScope.drawSettled(effect: FallingEffect, key: String, area: Rect, count: Int) {
-    if (count <= 0) return
-    val max = maxPieces(effect, key)
-    val rnd = Random(key.hashCode() * 7 + effect.ordinal)
+/** Leaves or petals lying on a spot, each with a soft shadow, tilted to the surface under it. */
+private fun DrawScope.drawPieces(effect: FallingEffect, at: Offset, sky: FloatArray, pieces: List<PileShape.Piece>, count: Int) {
     val leaf = effect == FallingEffect.Leaves
     val len = (if (leaf) 12.dp else 9.dp).toPx()
     val shape = if (leaf) leafPath(len) else petalPath(len)
     val colors = if (leaf) leafColors else blossomColors
-    for (i in 0 until max) {
-        // Same places every time, so a pile only adds pieces as it grows.
-        val x = area.left + area.width * ((i + 0.15f + rnd.nextFloat() * 0.7f) / max)
-        val rot = (rnd.nextFloat() - 0.5f) * 50f + if (!leaf && rnd.nextBoolean()) 90f else 0f
-        val lift = rnd.nextFloat() * 2f
-        val color = colors[rnd.nextInt(colors.size)]
-        if (i >= count) continue
-        drawRotated(shape, Offset(x, area.top - len * 0.22f - lift), rot, color)
+    val shadow = Offset(0.8.dp.toPx(), 1.1.dp.toPx())
+    for (p in pieces.take(count)) {
+        val pos = Offset(at.x + p.x, at.y + sky[p.x] - len * 0.16f)
+        drawRotated(shape, pos + shadow, p.degrees, Color.Black.copy(alpha = 0.27f))
+        drawRotated(shape, pos, p.degrees, colors[p.color % colors.size])
     }
 }
 
-/** What falls off a spot after a shake, [t] seconds in. */
-private fun DrawScope.drawFalling(effect: FallingEffect, key: String, area: Rect, fill: Float, t: Float, outline: Color) {
-    val rnd = Random(key.hashCode() * 13 + 5)
-    val gravity = 1400.dp.toPx()
-    val fade = (1f - ((t - 0.8f) / 0.5f).coerceIn(0f, 1f))
-    if (fade <= 0f) return
-    when (effect) {
-        FallingEffect.Snow -> {
-            val count = (4 + area.width / 28.dp.toPx()).toInt().coerceAtMost(14)
-            repeat(count) {
-                val x0 = area.left + area.width * rnd.nextFloat()
-                val vx = (rnd.nextFloat() - 0.5f) * 90.dp.toPx()
-                val vy = -rnd.nextFloat() * 120.dp.toPx()
-                val delayS = rnd.nextFloat() * 0.12f
-                val tt = (t - delayS).coerceAtLeast(0f)
-                val r = (2.5f + rnd.nextFloat() * 3f).dp.toPx() * (0.5f + fill * 0.5f)
-                val at = Offset(x0 + vx * tt, area.top - r + vy * tt + 0.5f * gravity * tt * tt)
-                drawCircle(Color.White.copy(alpha = 0.95f * fade), r, at)
-                drawCircle(outline.copy(alpha = 0.6f * fade), r, at, style = Stroke(1f))
+/** At a shake: what's on each spot becomes loose bits that can fall. */
+private fun loosen(effect: FallingEffect, drawn: Map<String, Drawn>, dp: Float): List<Loose> {
+    val out = ArrayList<Loose>()
+    for ((key, p) in drawn) {
+        val r = p.spot.rect
+        val sky = p.spot.sky
+        when (effect) {
+            FallingEffect.Snow -> {
+                val thick = p.thick ?: continue
+                val cols = sky.indices.filter { thick[it] > 0.8f * dp }
+                if (cols.isEmpty()) continue
+                // About one clump for every 9 dp of snow, at most 16 a spot.
+                val n = (cols.size / (9f * dp)).toInt().coerceIn(1, 16)
+                val rnd = Random(key.hashCode() * 13 + 5)
+                repeat(n) {
+                    val c = cols[rnd.nextInt(cols.size)]
+                    out += Loose(Offset(r.left + c, r.top + sky[c] - thick[c] / 2f), thick[c].coerceAtLeast(2f * dp), 0)
+                }
             }
+            FallingEffect.Leaves, FallingEffect.Blossoms -> {
+                val count = p.step / 100f * maxPieces(effect, key) + 0.15f
+                for (piece in p.pieces.take(count.toInt())) out += Loose(Offset(r.left + piece.x, r.top + sky[piece.x]), 0f, piece.color)
+            }
+            FallingEffect.Off -> {}
+        }
+    }
+    return out
+}
+
+/** What falls off after a shake, [t] seconds in. */
+private fun DrawScope.drawFalling(effect: FallingEffect, d: Drop, t: Float, origin: Offset) {
+    val gravity = 1400.dp.toPx()
+    val fade = 1f - ((t - 0.8f) / 0.5f).coerceIn(0f, 1f)
+    if (fade <= 0f) return
+    val rnd = Random(5)
+    when (effect) {
+        FallingEffect.Snow -> for (l in d.loose) {
+            val vx = (rnd.nextFloat() - 0.5f) * 90.dp.toPx()
+            val vy = -rnd.nextFloat() * 120.dp.toPx()
+            val tt = (t - rnd.nextFloat() * 0.12f).coerceAtLeast(0f)
+            val r = l.size * (0.45f + rnd.nextFloat() * 0.35f)
+            val at = l.at - origin + Offset(vx * tt, vy * tt + 0.5f * gravity * tt * tt)
+            drawCircle(Color(0xFFDCE8F0).copy(alpha = 0.95f * fade), r, at + Offset(0f, r * 0.25f))
+            drawCircle(Color.White.copy(alpha = 0.97f * fade), r * 0.9f, at)
         }
         FallingEffect.Leaves, FallingEffect.Blossoms -> {
             val leaf = effect == FallingEffect.Leaves
-            val count = (fill * maxPieces(effect, key) + 0.15f).toInt()
             val len = (if (leaf) 12.dp else 9.dp).toPx()
             val shape = if (leaf) leafPath(len) else petalPath(len)
             val colors = if (leaf) leafColors else blossomColors
-            repeat(count) { i ->
-                val x0 = area.left + area.width * ((i + 0.5f) / count.coerceAtLeast(1))
+            for (l in d.loose) {
                 // Blown sideways and up a little, then they drift down slower than snow.
                 val vx = (if (rnd.nextBoolean()) 1 else -1) * (80f + rnd.nextFloat() * 140f).dp.toPx()
                 val vy = -(60f + rnd.nextFloat() * 120f).dp.toPx()
-                val at = Offset(x0 + vx * t, area.top + vy * t + 0.5f * gravity * 0.45f * t * t)
-                drawRotated(shape, at, t * (300f + rnd.nextFloat() * 300f), colors[rnd.nextInt(colors.size)].copy(alpha = fade))
+                val at = l.at - origin + Offset(vx * t, vy * t + 0.5f * gravity * 0.45f * t * t)
+                drawRotated(shape, at, t * (300f + rnd.nextFloat() * 300f), colors[l.color % colors.size].copy(alpha = fade))
             }
         }
         FallingEffect.Off -> {}

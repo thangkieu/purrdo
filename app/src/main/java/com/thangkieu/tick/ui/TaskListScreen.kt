@@ -52,6 +52,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenuItem
@@ -204,7 +205,7 @@ fun TaskListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.pileAnchor("voice", corner = 18.dp)) { HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd) }
+                Box(Modifier.pileAnchor("voice", corner = 18.dp, light = true)) { HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd) }
                 ExtendedFloatingActionButton(
                     onClick = onNewTask,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -374,7 +375,15 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 modifier = Modifier.weight(1f),
                 label = "title",
             ) { t ->
-                Text(t, style = MaterialTheme.typography.displaySmall.copy(shadow = halo), color = mainInk, maxLines = 1, modifier = Modifier.pileAnchor("title", inset = 9.dp))
+                var titleLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                Text(
+                    t,
+                    style = MaterialTheme.typography.displaySmall.copy(shadow = halo),
+                    color = mainInk,
+                    maxLines = 1,
+                    onTextLayout = { titleLayout = it },
+                    modifier = Modifier.pileAnchor("title", text = titleLayout),
+                )
             }
             if (filter == Filter.Today) {
                 ProgressRing(done = doneCount, total = openCount + doneCount, textColor = mainInk)
