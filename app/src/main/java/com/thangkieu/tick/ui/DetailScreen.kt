@@ -79,6 +79,8 @@ import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.Repeat
 import com.thangkieu.tick.data.TaskEntity
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.luminance
 import java.time.LocalDate
 
 private val offsets = listOf(0 to "On time", 10 to "10 min", 60 to "1 hour", 1440 to "1 day")
@@ -100,6 +102,8 @@ fun DetailScreen(
     onBack: () -> Unit,
     onSave: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit,
+    /** Ticks a repeating task: it moves to its next date, and the result says from where to where. */
+    onAdvance: (TaskEntity) -> kotlinx.coroutines.Deferred<com.thangkieu.tick.data.Advanced?>,
     onDelete: (TaskEntity) -> Unit,
 ) {
     var draft by remember(task.id) { mutableStateOf(task) }
@@ -129,6 +133,47 @@ fun DetailScreen(
     fun leave() {
         if (draft != task && draft.title.isNotBlank()) onSave(draft)
         onBack()
+    }
+
+    // A repeating task ticked on this page: the circle stays filled while the page is open, a line
+    // says when it comes back, and a second tap puts it back instead of moving it on again.
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val view = androidx.compose.ui.platform.LocalView.current
+    var advanced by remember(task.id) { mutableStateOf<com.thangkieu.tick.data.Advanced?>(null) }
+    var busy by remember(task.id) { mutableStateOf(false) }
+    var backNote by remember(task.id) { mutableStateOf<String?>(null) }
+    val dateFlash = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(backNote) {
+        if (backNote != null) { delay(1800); backNote = null }
+    }
+    fun flashDate() = scope.launch {
+        dateFlash.snapTo(1f)
+        delay(250)
+        dateFlash.animateTo(0f, tween(1300))
+    }
+    fun tick() {
+        if (busy) return
+        val a = advanced
+        if (a != null) {
+            advanced = null
+            draft = draft.copy(dueDate = a.before.dueDate, repeatRule = a.before.repeatRule)
+            backNote = "Back to " + (a.before.dueDate?.let { dayWords(LocalDate.ofEpochDay(it), today) } ?: "no date")
+            flashDate()
+            return
+        }
+        if (!draft.done && Repeat.decode(task.repeatRule) != null) {
+            busy = true
+            scope.launch {
+                val r = onAdvance(task).await()
+                if (r != null) {
+                    advanced = r
+                    backNote = null
+                    Haptics.release(view)
+                    flashDate()
+                }
+                busy = false
+            }
+        } else onToggle(task)
     }
     BackHandler { leave() }
 
@@ -172,7 +217,7 @@ fun DetailScreen(
                         // The circle sits in a box one title line tall, so it lines up with the first line.
                         Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
                             Box(Modifier.size(width = 26.dp, height = lineHeight), contentAlignment = Alignment.Center) {
-                                CheckCircle(checked = draft.done, onToggle = { onToggle(task) }, label = draft.title, modifier = Modifier.requiredSize(44.dp))
+                                CheckCircle(checked = draft.done || advanced != null, onToggle = { tick() }, label = draft.title, modifier = Modifier.requiredSize(44.dp))
                             }
                             Spacer(Modifier.width(12.dp))
                             BasicTextField(
@@ -205,10 +250,22 @@ fun DetailScreen(
                                 }
                             },
                         )
+                        val nextText = advanced?.after?.dueDate?.let { dayWords(LocalDate.ofEpochDay(it), today) }
+                        AnimatedVisibility(
+                            visible = advanced != null || backNote != null,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut(),
+                        ) {
+                            DoneLine(
+                                text = if (advanced != null) "Done for today. Next: ${nextText ?: "no date"}" else backNote.orEmpty(),
+                                done = advanced != null,
+                                onUndo = { tick() },
+                            )
+                        }
                     }
                     Card {
                         val day = draft.dueDate?.let { LocalDate.ofEpochDay(it) }
-                        DetailRow(Icons.Filled.DateRange, "Date", day?.let { formatDay(it, today) } ?: "No date", onClick = { pickDate = true }) {
+                        DetailRow(Icons.Filled.DateRange, "Date", day?.let { formatDay(it, today) } ?: "No date", onClick = { pickDate = true }, highlight = dateFlash.value) {
                             if (day != null) {
                                 IconButton(onClick = { draft = draft.copy(dueDate = null, dueMinute = null, remind = false, repeatRule = null) }) {
                                     Icon(Icons.Filled.Close, contentDescription = "Remove date", modifier = Modifier.size(18.dp))
@@ -306,10 +363,18 @@ fun DetailScreen(
                 }
                 Box(Modifier.padding(16.dp)) {
                     // A light button with the list's circle, so it reads as finishing the task, not saving.
-                    FilledTonalButton(onClick = { onToggle(task) }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
-                        Icon(if (draft.done) Icons.Outlined.Refresh else Icons.Outlined.CheckCircle, contentDescription = null)
+                    val ticked = draft.done || advanced != null
+                    FilledTonalButton(onClick = { tick() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+                        Icon(if (ticked) Icons.Outlined.Refresh else Icons.Outlined.CheckCircle, contentDescription = null)
                         Spacer(Modifier.size(10.dp))
-                        Text(if (draft.done) "Mark as not done" else "Mark task as done", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            when {
+                                advanced != null -> "Not done yet"
+                                draft.done -> "Mark as not done"
+                                else -> "Mark task as done"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                     }
                 }
             }
@@ -351,8 +416,9 @@ private fun Card(content: @Composable () -> Unit) {
 private fun Divider() = HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
 @Composable
-private fun DetailRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    Surface(onClick = onClick, color = Color.Transparent, modifier = Modifier.fillMaxWidth()) {
+private fun DetailRow(icon: ImageVector, label: String, value: String, onClick: () -> Unit, highlight: Float = 0f, trailing: @Composable () -> Unit = {}) {
+    val glow = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f * highlight)
+    Surface(onClick = onClick, color = glow, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.heightIn(min = 60.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
             Spacer(Modifier.size(14.dp))
@@ -373,3 +439,37 @@ private fun clearFieldColors() = TextFieldDefaults.colors(
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
 )
+
+/** "today", "tomorrow", or "Fri 18 Dec": a date as it reads in the middle of a sentence. */
+private fun dayWords(day: LocalDate, today: LocalDate): String = when (day) {
+    today, today.plusDays(1), today.minusDays(1) -> formatDay(day, today).lowercase()
+    else -> formatDay(day, today)
+}
+
+/** The line under a ticked repeating task: green with Undo while it's done for today, plain after an undo. */
+@Composable
+private fun DoneLine(text: String, done: Boolean, onUndo: () -> Unit) {
+    val darkUi = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val bg = when {
+        !done -> MaterialTheme.colorScheme.surfaceContainerHigh
+        darkUi -> Color(0xFF1E3A2A)
+        else -> Color(0xFFE3F1E8)
+    }
+    val ink = when {
+        !done -> MaterialTheme.colorScheme.onSurfaceVariant
+        darkUi -> Color(0xFFCDEBD7)
+        else -> Color(0xFF1B4D30)
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = bg,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+    ) {
+        Row(Modifier.heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (done) Icons.Filled.Check else Icons.Outlined.Refresh, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = ink, modifier = Modifier.weight(1f))
+            if (done) androidx.compose.material3.TextButton(onClick = onUndo) { Text("Undo", fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+        }
+    }
+}

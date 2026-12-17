@@ -253,7 +253,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     val s = settings ?: return
     val all = tasks ?: return
 
+    val tapGuard = remember { TapGuard() }
     fun toggle(t: TaskEntity) {
+        // A second tap on the same task straight after the first is ignored, so it can't count twice.
+        if (!tapGuard.allow(t.id, android.os.SystemClock.uptimeMillis())) return
         val nowDone = !t.done
         val result = vm.setDone(t.id, nowDone)
         if (nowDone) scope.launch {
@@ -381,6 +384,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onBack = { openId = null },
                             onSave = { vm.update(it) },
                             onToggle = { toggle(it) },
+                            onAdvance = { vm.setDone(it.id, true) },
                             onDelete = { requestDelete(it, fromDetail = true) },
                         )
                     }
