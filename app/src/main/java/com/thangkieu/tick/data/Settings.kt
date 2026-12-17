@@ -96,6 +96,8 @@ data class AppSettings(
     /** Changes each time a new photo is saved, so the app loads the new file. */
     val photoStamp: Long = 0L,
     val falling: FallingEffect = FallingEffect.Off,
+    /** Let the falling effect pile up on the title, New task and the voice button. Off until you turn it on. */
+    val pileUp: Boolean = false,
     /** Whether the Completed section under a list is open. Closed until you open it. */
     val showCompleted: Boolean = false,
     /** The phone folder the weekly backup goes to, or null when the weekly backup is off. */
@@ -136,6 +138,7 @@ class SettingsStore(private val context: Context) {
     private val photoYKey = floatPreferencesKey("photo_y")
     private val photoStampKey = longPreferencesKey("photo_stamp")
     private val fallingKey = stringPreferencesKey("falling_effect")
+    private val pileUpKey = booleanPreferencesKey("pile_up")
     private val showCompletedKey = booleanPreferencesKey("show_completed")
     private val weeklyFolderKey = stringPreferencesKey("weekly_backup_folder")
     private val lastBackupKey = longPreferencesKey("last_backup_at")
@@ -163,6 +166,7 @@ class SettingsStore(private val context: Context) {
             photoY = it[photoYKey] ?: 0f,
             photoStamp = it[photoStampKey] ?: 0L,
             falling = FallingEffect.from(it[fallingKey]),
+            pileUp = it[pileUpKey] ?: false,
             showCompleted = it[showCompletedKey] ?: false,
             weeklyFolder = it[weeklyFolderKey],
             lastBackupAt = it[lastBackupKey] ?: 0L,
@@ -205,6 +209,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setFalling(effect: FallingEffect) {
         context.settingsStore.edit { it[fallingKey] = effect.name }
+    }
+
+    suspend fun setPileUp(on: Boolean) {
+        context.settingsStore.edit { it[pileUpKey] = on }
     }
 
     suspend fun setShowCompleted(on: Boolean) {
@@ -272,6 +280,7 @@ class SettingsStore(private val context: Context) {
             it[dimKey] = b.dim.coerceIn(0f, 0.7f)
             it[blurLevelKey] = b.blur.coerceIn(0f, 1f)
             it[fallingKey] = b.falling.name
+            it[pileUpKey] = b.pileUp
             it[showCompletedKey] = b.showCompleted
             it[photoScaleKey] = b.photoScale
             it[photoXKey] = b.photoX

@@ -389,6 +389,7 @@ fun ColourSheet(
     onDim: (Float) -> Unit = {},
     onBlur: (Float) -> Unit = {},
     onFalling: (FallingEffect) -> Unit = {},
+    onPileUp: (Boolean) -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onAdjustPhoto: () -> Unit = {},
     onSaveBackup: () -> Unit = {},
@@ -537,6 +538,24 @@ fun ColourSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (settings.falling != FallingEffect.Off) {
+                val (pileTitle, what) = when (settings.falling) {
+                    FallingEffect.Leaves -> "Let leaves settle" to "Leaves settle"
+                    FallingEffect.Blossoms -> "Let petals settle" to "Petals settle"
+                    else -> "Let it pile up" to "Snow settles"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(pileTitle, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "$what on the title, New task and the voice button. Shake your phone to knock it off. Uses more battery, so it stays off until you turn it on.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.pileUp, onCheckedChange = onPileUp)
+                }
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Tasks")
             Row(verticalAlignment = Alignment.CenterVertically) {

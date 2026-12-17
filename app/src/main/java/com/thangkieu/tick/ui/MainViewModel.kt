@@ -99,6 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setDim(dim: Float) = viewModelScope.launch { repo.settingsStore.setDim(dim) }
 
     fun setFalling(effect: FallingEffect) = viewModelScope.launch { repo.settingsStore.setFalling(effect) }
+    fun setPileUp(on: Boolean) = viewModelScope.launch { repo.settingsStore.setPileUp(on) }
 
     fun setShowCompleted(on: Boolean) = viewModelScope.launch { repo.settingsStore.setShowCompleted(on) }
 

@@ -42,8 +42,8 @@ private class Piece(
     val alpha: Float,
 )
 
-private val leafColors = listOf(Color(0xFFC2410C), Color(0xFFD9661F), Color(0xFFB45309), Color(0xFFC98A12), Color(0xFF9A3412))
-private val blossomColors = listOf(Color(0xFFF4A7B9), Color(0xFFF8C8D4), Color(0xFFEE8FA8), Color(0xFFF6C945), Color(0xFFF9DC7A))
+internal val leafColors = listOf(Color(0xFFC2410C), Color(0xFFD9661F), Color(0xFFB45309), Color(0xFFC98A12), Color(0xFF9A3412))
+internal val blossomColors = listOf(Color(0xFFF4A7B9), Color(0xFFF8C8D4), Color(0xFFEE8FA8), Color(0xFFF6C945), Color(0xFFF9DC7A))
 
 private fun pieces(effect: FallingEffect): List<Piece> {
     val rnd = Random(effect.ordinal * 31 + 7)
@@ -74,7 +74,7 @@ private fun pieces(effect: FallingEffect): List<Piece> {
 
 /** True when the phone's "Remove animations" (animator duration scale 0) is on. */
 @Composable
-private fun animationsRemoved(): Boolean {
+internal fun animationsRemoved(): Boolean {
     val context = LocalContext.current
     return remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -136,14 +136,17 @@ fun FallingLayer(effect: FallingEffect, dark: Boolean, modifier: Modifier = Modi
     }
 }
 
-private fun DrawScope.drawShape(path: Path, at: Offset, degrees: Float, color: Color) {
+private fun DrawScope.drawShape(path: Path, at: Offset, degrees: Float, color: Color) = drawRotated(path, at, degrees, color)
+
+/** Draws [path] (centred on 0,0) at [at], turned by [degrees]. */
+internal fun DrawScope.drawRotated(path: Path, at: Offset, degrees: Float, color: Color) {
     translate(at.x, at.y) {
         rotate(degrees, pivot = Offset.Zero) { drawPath(path, color) }
     }
 }
 
 /** A simple pointed leaf, centred on 0,0. */
-private fun leafPath(len: Float): Path = Path().apply {
+internal fun leafPath(len: Float): Path = Path().apply {
     val h = len / 2f
     val w = len * 0.32f
     moveTo(-h, 0f)
@@ -153,7 +156,7 @@ private fun leafPath(len: Float): Path = Path().apply {
 }
 
 /** A rounded petal with a small notch, centred on 0,0. */
-private fun petalPath(len: Float): Path = Path().apply {
+internal fun petalPath(len: Float): Path = Path().apply {
     val h = len / 2f
     val w = len * 0.42f
     moveTo(0f, h)

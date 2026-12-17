@@ -204,12 +204,13 @@ fun TaskListScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd)
+                Box(Modifier.pileAnchor("voice", corner = 18.dp)) { HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd) }
                 ExtendedFloatingActionButton(
                     onClick = onNewTask,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     text = { Text("New task") },
                     shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.pileAnchor("bar", corner = 18.dp),
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -373,7 +374,7 @@ private fun Header(filter: Filter, lists: List<ListEntity>, openCount: Int, done
                 modifier = Modifier.weight(1f),
                 label = "title",
             ) { t ->
-                Text(t, style = MaterialTheme.typography.displaySmall.copy(shadow = halo), color = mainInk, maxLines = 1)
+                Text(t, style = MaterialTheme.typography.displaySmall.copy(shadow = halo), color = mainInk, maxLines = 1, modifier = Modifier.pileAnchor("title", inset = 9.dp))
             }
             if (filter == Filter.Today) {
                 ProgressRing(done = doneCount, total = openCount + doneCount, textColor = mainInk)

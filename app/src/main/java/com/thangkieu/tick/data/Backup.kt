@@ -68,6 +68,7 @@ object BackupFormat {
                     .put("photoX", s.photoX.toDouble())
                     .put("photoY", s.photoY.toDouble())
                     .put("falling", s.falling.name)
+                    .put("pileUp", s.pileUp)
                     .put("showCompleted", s.showCompleted)
                     .put("sort", s.sortMode.name)
                     .put("groupByDate", s.groupByDate),
@@ -120,6 +121,7 @@ object BackupFormat {
                 photoX = o.optDouble("photoX", 0.0).toFloat(),
                 photoY = o.optDouble("photoY", 0.0).toFloat(),
                 falling = FallingEffect.from(o.optString("falling")),
+                pileUp = o.optBoolean("pileUp", false),
                 showCompleted = o.optBoolean("showCompleted"),
                 sortMode = SortMode.from(o.optString("sort")),
                 groupByDate = o.optBoolean("groupByDate", true),

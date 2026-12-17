@@ -302,6 +302,8 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     }
 
     val falling = s.falling != FallingEffect.Off
+    val pileAnchors = remember { PileAnchors() }
+    val piling = falling && s.pileUp
     TickTheme(s) {
       val headerInk = rememberHeaderInk(s, dark, savedPhoto)
       // Over your photo the status bar icons match the band at the top; the photo screen is dark, so white there.
@@ -314,7 +316,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
           onStatusIcons = onStatusIcons,
       )
       val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark, frost) } else null
-      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind) {
+      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind, LocalPileAnchors provides (if (piling) pileAnchors else null)) {
         Box(Modifier.fillMaxSize()) {
             if (hasBackdrop || falling) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -383,6 +385,11 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                         )
                     }
                 }
+            }
+
+            // Piles sit on top of the title and the buttons, on the list screen only.
+            if (piling && openId == null && !speech.listening && !finishing && rambleText == null && !adjusting) {
+                PileLayer(s.falling, pileAnchors, dark)
             }
 
             AnimatedVisibility(
@@ -478,6 +485,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onDim = vm::setDim,
                 onBlur = vm::setBlur,
                 onFalling = vm::setFalling,
+                onPileUp = vm::setPileUp,
                 onPickPhoto = ::choosePhoto,
                 onAdjustPhoto = { colours = false; adjustingNew = false; adjusting = true },
                 onSaveBackup = { saveBackup.launch(com.thangkieu.tick.data.BackupFormat.fileName(System.currentTimeMillis())) },
