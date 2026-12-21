@@ -48,9 +48,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -61,7 +58,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,7 +207,7 @@ fun DetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Card {
-                        val titleStyle = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+                        val titleStyle = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize, lineHeight = MaterialTheme.typography.headlineSmall.lineHeight, color = MaterialTheme.colorScheme.onSurface)
                         val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
                         val cursor = SolidColor(MaterialTheme.colorScheme.primary)
                         // The circle sits in a box one title line tall, so it lines up with the first line.
@@ -352,7 +348,7 @@ fun DetailScreen(
                                             { draft = draft.copy(remindOffset = min) },
                                             { Text(label) },
                                             colors = chipColors(),
-                                            modifier = Modifier.height(34.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                         )
                                     }
                                 }
@@ -364,7 +360,7 @@ fun DetailScreen(
                 Box(Modifier.padding(16.dp)) {
                     // A light button with the list's circle, so it reads as finishing the task, not saving.
                     val ticked = draft.done || advanced != null
-                    FilledTonalButton(onClick = { tick() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {
+                    FilledTonalButton(onClick = { tick() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = MaterialTheme.shapes.medium) {
                         Icon(if (ticked) Icons.Outlined.Refresh else Icons.Outlined.CheckCircle, contentDescription = null)
                         Spacer(Modifier.size(10.dp))
                         Text(
@@ -407,7 +403,7 @@ fun DetailScreen(
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 4.dp)) { content() }
     }
 }
