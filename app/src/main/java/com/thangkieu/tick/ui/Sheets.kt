@@ -2,6 +2,9 @@
 
 package com.thangkieu.tick.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -12,20 +15,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -60,7 +59,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,11 +66,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -115,7 +111,7 @@ import java.time.ZoneOffset
 
 @Composable
 fun SheetTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+    Text(text, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable
@@ -198,7 +194,7 @@ fun NewTaskSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).imePadding(),
@@ -209,7 +205,7 @@ fun NewTaskSheet(
                 onValueChange = { text = it },
                 placeholder = { Text("Call mum tomorrow 6pm") },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -217,7 +213,7 @@ fun NewTaskSheet(
                 trailingIcon = {
                     val ready = text.isNotBlank()
                     val sendScale by animateFloatAsState(if (ready) 1f else 0.8f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "send")
-                    FilledIconButton(onClick = { submit() }, enabled = ready, modifier = Modifier.padding(end = 6.dp).size(44.dp).scale(sendScale)) {
+                    FilledIconButton(onClick = { submit() }, enabled = ready, modifier = Modifier.padding(end = 6.dp).size(48.dp).scale(sendScale)) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Add task", modifier = Modifier.size(20.dp))
                     }
                 },
@@ -330,7 +326,7 @@ private fun PickChip(icon: @Composable () -> Unit, label: String?, auto: Boolean
         tween(250),
         label = "pickBg",
     )
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = bg, modifier = Modifier.height(40.dp).animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.medium, color = bg, modifier = Modifier.heightIn(min = 48.dp).animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))) {
         Row(Modifier.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             icon()
             if (label != null) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -347,6 +343,8 @@ fun Label(text: String) {
 fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
     DatePickerDialog(
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
@@ -355,7 +353,7 @@ fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) ->
             }) { Text("OK") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    ) { DatePicker(state) }
+    ) { DatePicker(state, colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)) }
 }
 
 @Composable
@@ -370,6 +368,9 @@ fun TimeDialog(initialMinute: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit)
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { SheetTitle("Set time") },
         text = { TimePicker(state) },
     )
 }
@@ -387,7 +388,6 @@ fun ColourSheet(
     photo: ImageBitmap? = null,
     onBackdrop: (Backdrop) -> Unit = {},
     onDim: (Float) -> Unit = {},
-    onBlur: (Float) -> Unit = {},
     onFalling: (FallingEffect) -> Unit = {},
     onPileUp: (Boolean) -> Unit = {},
     onPickPhoto: () -> Unit = {},
@@ -405,12 +405,58 @@ fun ColourSheet(
     onDriveRestore: () -> Unit = {},
 ) {
     val canMatch = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Text("Settings", style = MaterialTheme.typography.headlineSmall)
+            Text("Settings", style = MaterialTheme.typography.displaySmall)
+            SheetTitle("Home cover")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BackdropTile("Default", settings.backdrop == Backdrop.None, Modifier.width(64.dp), onClick = { onBackdrop(Backdrop.None) }) {
+                    JournalCat(Modifier.size(42.dp), peeking = true)
+                }
+                val photoOn = settings.backdrop == Backdrop.Photo && photo != null
+                BackdropTile(
+                    "Photo",
+                    photoOn,
+                    Modifier.width(64.dp),
+                    onClick = { when { photo == null -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
+                ) {
+                    if (photo != null) {
+                        Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+                Backdrop.builtIn.forEach { b ->
+                    BackdropTile(b.label, settings.backdrop == b, Modifier.width(64.dp), onClick = { onBackdrop(b) }) {
+                        Canvas(Modifier.fillMaxSize()) { drawBuiltIn(b, dark) }
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = settings.backdrop == Backdrop.Photo && photo != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                FlowRow {
+                    TextButton(onClick = onAdjustPhoto) { Text("Adjust") }
+                    TextButton(onClick = onPickPhoto) { Text("Change") }
+                    TextButton(onClick = { onBackdrop(Backdrop.None) }) { Text("Remove cover") }
+                }
+            }
+            AnimatedVisibility(
+                visible = settings.backdrop != Backdrop.None,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                var dim by remember(settings.dim) { mutableFloatStateOf(settings.dim) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DimControl(dim, onChange = { dim = it }, onDone = { onDim(dim) })
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Theme")
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ThemeMode.entries.forEachIndexed { i, mode ->
@@ -442,61 +488,6 @@ fun ColourSheet(
                     Switch(checked = settings.matchWallpaper, onCheckedChange = onWallpaper)
                 }
             }
-            SheetTitle("Background")
-            // All six fit across, so nothing hides off the edge.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BackdropTile("None", settings.backdrop == Backdrop.None, Modifier.weight(1f), onClick = { onBackdrop(Backdrop.None) }) {
-                    val c = MaterialTheme.colorScheme.outline
-                    Canvas(Modifier.size(20.dp)) {
-                        val w = 2.dp.toPx()
-                        drawCircle(c, radius = size.minDimension / 2 - w, style = Stroke(w))
-                        drawLine(c, center.copy(x = size.width * 0.22f, y = size.height * 0.78f), center.copy(x = size.width * 0.78f, y = size.height * 0.22f), strokeWidth = w)
-                    }
-                }
-                Backdrop.builtIn.forEach { b ->
-                    BackdropTile(b.label, settings.backdrop == b, Modifier.weight(1f), onClick = { onBackdrop(b) }) {
-                        Canvas(Modifier.fillMaxSize()) { drawBuiltIn(b, dark) }
-                    }
-                }
-                val photoOn = settings.backdrop == Backdrop.Photo && photo != null
-                BackdropTile(
-                    "Photo",
-                    photoOn,
-                    Modifier.weight(1f),
-                    onClick = { when { photo == null -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
-                ) {
-                    if (photo != null) {
-                        Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    } else {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = settings.backdrop == Backdrop.Photo && photo != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onAdjustPhoto) { Text("Adjust photo") }
-                    TextButton(onClick = onPickPhoto) { Text("Choose another photo") }
-                }
-            }
-            AnimatedVisibility(
-                visible = settings.backdrop != Backdrop.None,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                var dim by remember(settings.dim) { mutableFloatStateOf(settings.dim) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DimControl(dim, onChange = { dim = it }, onDone = { onDim(dim) })
-                    if (canBlur && settings.backdrop == Backdrop.Photo) {
-                        var blur by remember(settings.blur) { mutableFloatStateOf(settings.blur) }
-                        BlurControl(blur, onChange = { blur = it }, onDone = { onBlur(blur) })
-                    }
-                }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Falling effect")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FallingEffect.entries.forEach { e ->
@@ -694,7 +685,7 @@ private fun DriveCard(
 /** Your Purrdo backups in Drive, newest first. Tapping one shows what's in it before anything changes. */
 @Composable
 fun DrivePickSheet(files: List<com.thangkieu.tick.data.DriveFile>, loadingId: String?, onPick: (com.thangkieu.tick.data.DriveFile) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -759,11 +750,11 @@ private fun BackupRow(icon: androidx.compose.ui.graphics.vector.ImageVector, tit
 
 @Composable
 private fun BackdropTile(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.clickable(onClick = onClick).semantics { this.selected = selected }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.7f)
+                .height(54.dp)
                 .border(
                     if (selected) 2.5.dp else 1.dp,
                     if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
@@ -771,9 +762,7 @@ private fun BackdropTile(label: String, selected: Boolean, modifier: Modifier, o
                 )
                 .padding(if (selected) 4.dp else 1.dp)
                 .clip(RoundedCornerShape(if (selected) 10.dp else 13.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(onClick = onClick)
-                .semantics { this.selected = selected },
+                .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center,
         ) { content() }
         Text(
@@ -819,7 +808,7 @@ fun NewListSheet(onDismiss: () -> Unit, onCreate: (String, Int) -> Unit) {
         onCreate(name.trim(), color)
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SheetTitle("New list")
             OutlinedTextField(
@@ -827,7 +816,7 @@ fun NewListSheet(onDismiss: () -> Unit, onCreate: (String, Int) -> Unit) {
                 onValueChange = { name = it.take(30) },
                 placeholder = { Text("List name, like Home repairs") },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { create() }),
@@ -864,7 +853,7 @@ fun SortSheet(
     onGroup: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surface) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(10.dp),

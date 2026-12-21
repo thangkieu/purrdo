@@ -16,19 +16,16 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.AppSettings
@@ -37,102 +34,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
-import kotlin.math.pow
 import kotlin.random.Random
 
-/** True when something is drawn behind the task list, so cards and chips turn see-through. */
-val LocalHasBackdrop = compositionLocalOf { false }
-
-/** True when something is drawn behind the screens (a background or a falling effect), so the list lets it show. */
 val LocalSeeThrough = compositionLocalOf { false }
-
-/**
- * Colours for the date, title and icons at the top, picked from the photo behind them.
- * [darkTop] means the photo is dark there, so the blurred band at the top is dark and the
- * text, icons and the phone's status bar icons are white.
- */
-data class HeaderInk(val main: Color, val soft: Color, val halo: Color, val darkTop: Boolean)
-
-/** Null means the header uses the theme's own colours (no photo, or not measured yet). */
-val LocalHeaderInk = compositionLocalOf<HeaderInk?> { null }
-
-// The blurred band does the work a glow used to, so there is no halo.
-private val DarkInk = HeaderInk(Color(0xFF141218), Color(0xFF34313A), Color.Transparent, darkTop = false)
-private val LightInk = HeaderInk(Color.White, Color(0xFFF1EEF5), Color.Transparent, darkTop = true)
-
-/** White text on a dark band when the photo is dark behind the header, dark text on a light band otherwise. */
-@Composable
-fun rememberHeaderInk(settings: AppSettings, dark: Boolean, photo: ImageBitmap?): HeaderInk? {
-    if (settings.backdrop != Backdrop.Photo || photo == null) return null
-    val conf = LocalConfiguration.current
-    val aspect = if (conf.screenHeightDp > 0) conf.screenWidthDp.toFloat() / conf.screenHeightDp else 0.5f
-    val lum by produceState<Float?>(null, photo, settings.photoScale, settings.photoX, settings.photoY, settings.dim, dark, aspect) {
-        value = withContext(Dispatchers.Default) {
-            runCatching {
-                headerLuminance(photo.asAndroidBitmap(), aspect, settings.photoScale, settings.photoX, settings.photoY, settings.dim, dark)
-            }.getOrNull()
-        }
-    }
-    val l = lum ?: return null
-    return if (l < HEADER_SWITCH) LightInk else DarkInk
-}
-
-/** Below this, even the brightest part behind the header is dark, so the band goes dark. */
-const val HEADER_SWITCH = 0.2f
-
-/** Parts of the screen (left, top, right, bottom as parts of its width and height) where the header's things sit. */
-private val HeaderSpots = listOf(
-    floatArrayOf(0.04f, 0.00f, 0.96f, 0.045f), // status bar icons
-    floatArrayOf(0.04f, 0.045f, 0.72f, 0.10f), // date
-    floatArrayOf(0.82f, 0.045f, 0.98f, 0.10f), // settings icon
-    floatArrayOf(0.04f, 0.10f, 0.62f, 0.165f), // title
-)
-
-/**
- * How bright the photo is (0 dark to 1 light) right behind the status bar, date, settings icon and title,
- * as it is drawn: cropped to the screen, zoomed, moved, then washed by your Dim. Each spot is averaged
- * on its own (the band blurs it) and the brightest spot counts, so a photo that is dark on one side
- * and bright on the other keeps the light band, where dark text reads on both.
- */
-fun headerLuminance(bmp: Bitmap, screenAspect: Float, scale: Float, x: Float, y: Float, dim: Float, dark: Boolean): Float {
-    val iw = bmp.width.toFloat()
-    val ih = bmp.height.toFloat()
-    if (iw < 1f || ih < 1f) return 0.5f
-    val sw = screenAspect.coerceIn(0.2f, 5f)
-    val sh = 1f
-    val k = max(sw / iw, sh / ih)
-    val s = scale.coerceAtLeast(0.1f)
-    val tint = if (dark) 0f else 1f
-    val wash = dim.coerceIn(0f, 0.85f)
-    fun ch(raw: Int): Float {
-        var f = raw / 255f
-        f = f * (1f - wash) + tint * wash
-        return if (f <= 0.04045f) f / 12.92f else ((f + 0.055f) / 1.055f).pow(2.4f)
-    }
-    var brightest = 0f
-    for (spot in HeaderSpots) {
-        var sum = 0.0
-        var n = 0
-        val cols = 10
-        val rows = 4
-        for (j in 0 until rows) for (i in 0 until cols) {
-            val sx = spot[0] + (i + 0.5f) / cols * (spot[2] - spot[0])
-            val sy = spot[1] + (j + 0.5f) / rows * (spot[3] - spot[1])
-            val u = 0.5f + (sx - 0.5f - x) / s
-            val v = 0.5f + (sy - 0.5f - y) / s
-            val px = (iw / 2f + (u - 0.5f) * sw / k).toInt().coerceIn(0, bmp.width - 1)
-            val py = (ih / 2f + (v - 0.5f) * sh / k).toInt().coerceIn(0, bmp.height - 1)
-            val c = bmp.getPixel(px, py)
-            sum += 0.2126f * ch((c shr 16) and 0xFF) + 0.7152f * ch((c shr 8) and 0xFF) + 0.0722f * ch(c and 0xFF)
-            n++
-        }
-        brightest = max(brightest, (sum / n).toFloat())
-    }
-    return brightest
-}
-
-/** Blur needs Android 12 or newer. */
-val canBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /** How far a photo zoomed to [scale] can move each way, as a part of the screen, before an edge shows. */
 fun maxPhotoShift(scale: Float): Float = ((scale - 1f) / 2f).coerceAtLeast(0f)
@@ -148,7 +52,7 @@ object BackdropPhoto {
     suspend fun importPending(context: Context, uri: Uri): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val bmp = decode(context, uri) ?: return@runCatching false
-            pendingFile(context).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            pendingFile(context).outputStream().use { check(bmp.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
             bmp.recycle()
             true
         }.getOrDefault(false)
@@ -159,7 +63,6 @@ object BackdropPhoto {
         val pending = pendingFile(context)
         if (!pending.exists()) return false
         val target = file(context)
-        target.delete()
         return pending.renameTo(target)
     }
 
@@ -199,7 +102,7 @@ fun rememberBackdropPhoto(stamp: Long): State<ImageBitmap?> {
     return produceState<ImageBitmap?>(null, stamp) { value = BackdropPhoto.load(BackdropPhoto.file(context)) }
 }
 
-/** Everything drawn behind the app: the picture, then a wash so tasks stay easy to read. */
+/** Render only within the clipped home banner. */
 @Composable
 fun BackdropLayer(settings: AppSettings, dark: Boolean, photo: ImageBitmap?, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().clipToBounds()) {
@@ -207,7 +110,7 @@ fun BackdropLayer(settings: AppSettings, dark: Boolean, photo: ImageBitmap?, mod
             Backdrop.None -> return@Box
             Backdrop.Photo -> {
                 if (photo == null) return@Box
-                PhotoView(photo, settings.photoScale, settings.photoX, settings.photoY, settings.blur)
+                PhotoView(photo, settings.photoScale, settings.photoX, settings.photoY)
             }
             else -> Canvas(Modifier.fillMaxSize()) { drawBuiltIn(settings.backdrop, dark) }
         }
@@ -216,14 +119,13 @@ fun BackdropLayer(settings: AppSettings, dark: Boolean, photo: ImageBitmap?, mod
 }
 
 @Composable
-fun PhotoView(photo: ImageBitmap, scale: Float, x: Float, y: Float, blur: Float, modifier: Modifier = Modifier) {
+fun PhotoView(photo: ImageBitmap, scale: Float, x: Float, y: Float, modifier: Modifier = Modifier) {
     Image(
         bitmap = photo,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier
             .fillMaxSize()
-            .then(if (blur > 0.01f && canBlur) Modifier.blur((36f * blur).dp) else Modifier)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale

@@ -40,7 +40,7 @@ enum class ThemeMode(val label: String) {
     }
 }
 
-/** What sits behind the task list: nothing, one of Purrdo's own drawings, or your photo. */
+/** Home banner. Keep the stored names for compatibility with background preferences. */
 enum class Backdrop(val label: String) {
     None("None"),
     Dawn("Dawn"),
@@ -87,9 +87,9 @@ data class AppSettings(
     val backdrop: Backdrop = Backdrop.None,
     /** How much the background is washed out, 0 to 0.7. */
     val dim: Float = 0.3f,
-    /** How soft your photo is: 0 off, 1/3 light, 2/3 medium, 1 strong. */
+    /** Legacy background blur retained for existing settings. Covers are always sharp. */
     val blur: Float = 0f,
-    /** Your photo's zoom (1 = fill the screen) and how far it is moved, as parts of the screen size. */
+    /** Your photo's zoom (1 = fill the cover) and how far it is moved, as fractions of the cover size. */
     val photoScale: Float = 1f,
     val photoX: Float = 0f,
     val photoY: Float = 0f,

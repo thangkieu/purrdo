@@ -13,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.remember
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
@@ -43,18 +42,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by vm.settings.collectAsState()
             val dark = settings?.isDark(isSystemInDarkTheme()) ?: isSystemInDarkTheme()
-            // Status bar icons follow the app's own light or dark choice, unless the screen asks for
-            // white or dark ones to match your photo at the top.
-            var whiteIcons by remember { mutableStateOf<Boolean?>(null) }
-            LaunchedEffect(dark, whiteIcons) {
-                val nav = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                val status = when (whiteIcons ?: dark) {
-                    true -> SystemBarStyle.dark(Color.TRANSPARENT)
-                    false -> SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                }
-                enableEdgeToEdge(statusBarStyle = status, navigationBarStyle = nav)
+            // The cover scrolls inside the system insets, so both bars always follow the theme.
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+                    else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
-            TickRoot(vm = vm, launch = launch, onLaunchHandled = { launch = null }, onStatusIcons = { whiteIcons = it })
+            TickRoot(vm = vm, launch = launch, onLaunchHandled = { launch = null })
         }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

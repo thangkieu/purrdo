@@ -1,11 +1,6 @@
 package com.thangkieu.tick.ui
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import com.thangkieu.tick.data.TaskEntity
-import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.FallingEffect
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -74,15 +68,9 @@ sealed interface Launch {
     data class OpenTask(val id: Long) : Launch
 }
 
-/** Tells the activity which status bar icons to use: true for white, false for dark, null to follow the theme. */
-@Composable
-private fun TickRootStatusIcons(whiteIcons: Boolean?, onStatusIcons: (Boolean?) -> Unit) {
-    LaunchedEffect(whiteIcons) { onStatusIcons(whiteIcons) }
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, onStatusIcons: (Boolean?) -> Unit = {}) {
+fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     val tasks by vm.tasks.collectAsState()
     val lists by vm.lists.collectAsState()
     val settings by vm.settings.collectAsState()
@@ -95,7 +83,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     var newList by rememberSaveable { mutableStateOf(false) }
     var colours by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
-    // Fitting a photo: a newly picked one waits in a side file until you tap Use this background.
+    // Fitting a photo: a newly picked one waits in a side file until you tap Use this cover.
     var adjusting by rememberSaveable { mutableStateOf(false) }
     var adjustingNew by rememberSaveable { mutableStateOf(false) }
     var pendingStamp by rememberSaveable { mutableStateOf(0L) }
@@ -244,8 +232,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     }
 
     val savedPhoto by rememberBackdropPhoto(settings?.photoStamp ?: 0L)
-    val frost by rememberFrost(savedPhoto)
-    var bandBottom by remember { mutableIntStateOf(0) }
     val pendingPhoto by produceState<ImageBitmap?>(null, pendingStamp, adjustingNew) {
         value = if (adjustingNew && pendingStamp != 0L) BackdropPhoto.load(BackdropPhoto.pendingFile(context)) else null
     }
@@ -298,44 +284,14 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     }
 
     val dark = s.isDark(isSystemInDarkTheme())
-    val hasBackdrop = when (s.backdrop) {
-        Backdrop.None -> false
-        Backdrop.Photo -> savedPhoto != null
-        else -> true
-    }
-
     val falling = s.falling != FallingEffect.Off
     val pileAnchors = remember { PileAnchors() }
     val piling = falling && s.pileUp
     TickTheme(s) {
-      val headerInk = rememberHeaderInk(s, dark, savedPhoto)
-      // Over your photo the status bar icons match the band at the top; the photo screen is dark, so white there.
-      TickRootStatusIcons(
-          whiteIcons = when {
-              adjusting -> true
-              openId == null && headerInk != null -> headerInk.darkTop
-              else -> null
-          },
-          onStatusIcons = onStatusIcons,
-      )
-      val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark, frost) } else null
-      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind, LocalPileAnchors provides (if (piling) pileAnchors else null)) {
+      CompositionLocalProvider(LocalSeeThrough provides falling, LocalPileAnchors provides (if (piling) pileAnchors else null)) {
         Box(Modifier.fillMaxSize()) {
-            if (hasBackdrop || falling) {
+            if (falling) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    if (hasBackdrop) BackdropLayer(s, dark, savedPhoto)
-                    // The blurred band behind the header sits under the falling petals and snow, on the list screen only.
-                    if (photoBehind != null && bandBottom > 0) {
-                        val bandAlpha by animateFloatAsState(if (openId == null) 1f else 0f, tween(300), label = "bandAlpha")
-                        TopBand(
-                            photoBehind,
-                            darkTop = headerInk?.darkTop == true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(with(LocalDensity.current) { bandBottom.toDp() + 6.dp })
-                                .graphicsLayer { alpha = bandAlpha },
-                        )
-                    }
                     FallingLayer(s.falling, dark)
                 }
             }
@@ -370,7 +326,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             micLevel = speech.level,
                             onHoldStart = ::holdStart,
                             onHoldEnd = ::holdEnd,
-                            onBandBottom = { bandBottom = it },
+                            cover = { HomeCover(s, savedPhoto, dark) { colours = true } },
                             sortMode = s.sortMode,
                             groupByDate = s.groupByDate,
                             onSort = { sorting = true },
@@ -437,20 +393,20 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                     initialX = if (isNew) 0f else s.photoX,
                     initialY = if (isNew) 0f else s.photoY,
                     initialDim = s.dim,
-                    initialBlur = s.blur,
+
                     onChooseAnother = ::choosePhoto,
                     onCancel = {
                         adjusting = false
                         if (isNew) { BackdropPhoto.dropPending(context); adjustingNew = false }
                     },
-                    onUse = { sc, x, y, dim, blur ->
+                    onUse = { sc, x, y, dim ->
                         val stamp = if (isNew) {
                             if (BackdropPhoto.commitPending(context)) System.currentTimeMillis() else null
                         } else null
                         if (isNew && stamp == null) {
                             note("Purrdo couldn't save that photo. Try again.")
                         } else {
-                            vm.setPhoto(sc, x, y, dim, blur, stamp)
+                            vm.setPhoto(sc, x, y, dim, s.blur, stamp)
                         }
                         adjusting = false
                         adjustingNew = false
@@ -487,7 +443,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 photo = savedPhoto,
                 onBackdrop = vm::setBackdrop,
                 onDim = vm::setDim,
-                onBlur = vm::setBlur,
                 onFalling = vm::setFalling,
                 onPileUp = vm::setPileUp,
                 onPickPhoto = ::choosePhoto,
