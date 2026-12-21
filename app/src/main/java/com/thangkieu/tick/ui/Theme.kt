@@ -4,6 +4,9 @@ import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -36,19 +39,19 @@ fun tickColorScheme(seedArgb: Int, dark: Boolean): ColorScheme {
             secondaryContainer = lerp(seed, white, 0.86f),
             onSecondaryContainer = lerp(seed, black, 0.6f),
             tertiary = Color(0xFF3B7D4F),
-            background = lerp(seed, white, 0.95f),
-            onBackground = Color(0xFF10222B),
-            surface = lerp(seed, white, 0.95f),
-            onSurface = Color(0xFF10222B),
-            surfaceVariant = lerp(seed, white, 0.88f),
-            onSurfaceVariant = Color(0xFF50636C),
+            background = Color(0xFFF7F5F6),
+            onBackground = Color(0xFF33292B),
+            surface = white,
+            onSurface = Color(0xFF33292B),
+            surfaceVariant = Color(0xFFEBE6E8),
+            onSurfaceVariant = Color(0xFF5F5255),
             surfaceContainerLowest = white,
-            surfaceContainerLow = lerp(seed, white, 0.97f),
-            surfaceContainer = lerp(seed, white, 0.92f),
-            surfaceContainerHigh = lerp(seed, white, 0.89f),
-            surfaceContainerHighest = lerp(seed, white, 0.85f),
-            outline = Color(0xFF7A8A91),
-            outlineVariant = lerp(seed, white, 0.78f),
+            surfaceContainerLow = Color(0xFFF1EEF0),
+            surfaceContainer = Color(0xFFEBE6E8),
+            surfaceContainerHigh = Color(0xFFE2DCDE),
+            surfaceContainerHighest = Color(0xFFE2DCDE),
+            outline = Color(0xFFC7BFC1),
+            outlineVariant = Color(0xFFE7E2E4),
             error = Color(0xFFC2410C),
             onError = white,
             inverseSurface = Color(0xFF1F2E35),
@@ -66,27 +69,35 @@ fun tickColorScheme(seedArgb: Int, dark: Boolean): ColorScheme {
             secondaryContainer = lerp(seed, black, 0.55f),
             onSecondaryContainer = lerp(seed, white, 0.85f),
             tertiary = Color(0xFF8FD3A2),
-            background = lerp(seed, black, 0.88f),
-            onBackground = Color(0xFFE6ECEE),
-            surface = lerp(seed, black, 0.88f),
-            onSurface = Color(0xFFE6ECEE),
-            surfaceVariant = lerp(seed, black, 0.75f),
-            onSurfaceVariant = Color(0xFFB4C2C8),
-            surfaceContainerLowest = lerp(seed, black, 0.92f),
-            surfaceContainerLow = lerp(seed, black, 0.84f),
-            surfaceContainer = lerp(seed, black, 0.80f),
-            surfaceContainerHigh = lerp(seed, black, 0.76f),
-            surfaceContainerHighest = lerp(seed, black, 0.72f),
-            outline = Color(0xFF8A9AA1),
-            outlineVariant = lerp(seed, black, 0.6f),
+            background = Color(0xFF111619),
+            onBackground = Color(0xFFEDE8DF),
+            surface = Color(0xFF181F23),
+            onSurface = Color(0xFFEDE8DF),
+            surfaceVariant = Color(0xFF232E34),
+            onSurfaceVariant = Color(0xFFA8A196),
+            surfaceContainerLowest = Color(0xFF111619),
+            surfaceContainerLow = Color(0xFF1D262B),
+            surfaceContainer = Color(0xFF232E34),
+            surfaceContainerHigh = Color(0xFF2B3840),
+            surfaceContainerHighest = Color(0xFF2B3840),
+            outline = Color(0xFF475158),
+            outlineVariant = Color(0xFF2E383E),
             error = Color(0xFFFFB4A0),
             onError = Color(0xFF5A1A00),
-            inverseSurface = Color(0xFFE6ECEE),
+            inverseSurface = Color(0xFFEDE8DF),
             inverseOnSurface = Color(0xFF1F2E35),
             inversePrimary = seed,
         )
     }
 }
+
+private val PurrShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
 
 private val TickTypography = Typography().let { t ->
     t.copy(
@@ -142,5 +153,5 @@ fun TickTheme(settings: AppSettings, content: @Composable () -> Unit) {
     } else {
         tickColorScheme(settings.color.seed, dark)
     }
-    MaterialTheme(colorScheme = scheme.animated(), typography = TickTypography, content = content)
+    MaterialTheme(colorScheme = scheme.animated(), typography = TickTypography, shapes = PurrShapes, content = content)
 }
