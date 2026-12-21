@@ -89,10 +89,10 @@ fun CheckCircle(
     }
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(48.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = false, radius = 22.dp),
+                indication = ripple(bounded = false, radius = 24.dp),
                 role = Role.Checkbox,
                 onClick = onToggle,
             )
