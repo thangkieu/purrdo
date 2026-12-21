@@ -1,12 +1,6 @@
 package com.thangkieu.tick.ui
 
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -64,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -155,47 +148,6 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, heard: String, onCl
                 }
             }
         }
-    }
-}
-
-/** The mic on the home screen. Hold it to talk; let go to see your tasks. */
-@Composable
-fun HoldMicButton(listening: Boolean, level: Float, onHoldStart: () -> Boolean, onHoldEnd: () -> Unit) {
-    val held by animateFloatAsState(
-        if (listening) 1.15f + level * 0.12f else 1f,
-        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "held",
-    )
-    val container by animateColorAsState(
-        if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondaryContainer, tween(200), label = "micColor",
-    )
-    val tint by animateColorAsState(
-        if (listening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSecondaryContainer, tween(200), label = "micTint",
-    )
-    val start by rememberUpdatedState(onHoldStart)
-    val end by rememberUpdatedState(onHoldEnd)
-    val view = LocalView.current
-    Box(
-        Modifier
-            .size(56.dp)
-            .scale(held)
-            .clip(RoundedCornerShape(18.dp))
-            .background(container)
-            .semantics { contentDescription = "Hold to talk and turn it into tasks" }
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    if (start()) {
-                        Haptics.start(view)
-                        val pressed = System.currentTimeMillis()
-                        tryAwaitRelease()
-                        if (System.currentTimeMillis() - pressed < 400) Haptics.tooShort(view) else Haptics.release(view)
-                        end()
-                    }
-                })
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(TickIcons.Mic, contentDescription = null, tint = tint)
     }
 }
 

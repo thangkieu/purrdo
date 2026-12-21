@@ -60,7 +60,7 @@ fun AdjustPhotoScreen(
     var y by remember(photo) { mutableFloatStateOf(initialY) }
     var dim by remember { mutableFloatStateOf(initialDim) }
     val config = LocalConfiguration.current
-    val screenRatio = (config.screenWidthDp - 32).coerceAtLeast(1) / coverHeight().value
+    val screenRatio = config.screenWidthDp.coerceAtLeast(1) / CoverHeight.value
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

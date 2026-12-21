@@ -56,8 +56,8 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
- * "Let it pile up": snow, leaves or petals settle on three spots only (the list title, New task and
- * the voice button) and a shake knocks them off. Nothing here runs unless the switch is on.
+ * "Let it pile up": snow, leaves or petals settle on three spots only (the list title, the tab bar and
+ * the talk card) and a shake knocks them off. Nothing here runs unless the switch is on.
  */
 
 /** Where each spot sits on screen and the shape of its top edge. */

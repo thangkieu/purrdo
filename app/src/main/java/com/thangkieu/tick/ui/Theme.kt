@@ -50,8 +50,8 @@ fun tickColorScheme(seedArgb: Int, dark: Boolean): ColorScheme {
             outlineVariant = Color(0xFFE7E2E4),
             error = Color(0xFFC2410C),
             onError = white,
-            inverseSurface = Color(0xFF1F2E35),
-            inverseOnSurface = Color(0xFFEAF1F3),
+            inverseSurface = Color(0xFF33292B),
+            inverseOnSurface = white,
             inversePrimary = lerp(seed, white, 0.55f),
         )
     } else {
@@ -81,7 +81,7 @@ fun tickColorScheme(seedArgb: Int, dark: Boolean): ColorScheme {
             error = Color(0xFFFFB4A0),
             onError = Color(0xFF5A1A00),
             inverseSurface = Color(0xFFEDE8DF),
-            inverseOnSurface = Color(0xFF1F2E35),
+            inverseOnSurface = Color(0xFF33292B),
             inversePrimary = seed,
         )
     }
@@ -102,6 +102,8 @@ private fun ColorScheme.animated(): ColorScheme {
     return copy(
         primary = a(primary),
         onBackground = a(onBackground),
+        inverseSurface = a(inverseSurface),
+        inverseOnSurface = a(inverseOnSurface),
         onSurface = a(onSurface),
         onSurfaceVariant = a(onSurfaceVariant),
         outline = a(outline),

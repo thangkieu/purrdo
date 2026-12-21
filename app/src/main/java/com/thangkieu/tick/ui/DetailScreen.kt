@@ -5,7 +5,6 @@ package com.thangkieu.tick.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.platform.LocalDensity
@@ -49,7 +48,7 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -173,9 +172,11 @@ fun DetailScreen(
     }
     BackHandler { leave() }
 
+    val mood = if (advanced != null) Mood.Done else moodOf(draft, today, rememberNowMinute())
     with(sharedScope) {
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = moodColor(mood),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxSize()
                 .sharedBounds(
@@ -184,12 +185,12 @@ fun DetailScreen(
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 ),
         ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         androidx.compose.animation.AnimatedVisibility(visible = showSaved, enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.9f), exit = fadeOut(tween(400))) {
-                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
                                 Row(Modifier.height(28.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.width(6.dp))
@@ -199,178 +200,208 @@ fun DetailScreen(
                         }
                     }
                     IconButton(onClick = { onDelete(task) }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = overdueInk())
                     }
                 }
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Card {
-                        val titleStyle = MaterialTheme.typography.titleMedium.copy(fontSize = MaterialTheme.typography.headlineSmall.fontSize, lineHeight = MaterialTheme.typography.headlineSmall.lineHeight, color = MaterialTheme.colorScheme.onSurface)
-                        val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
-                        val cursor = SolidColor(MaterialTheme.colorScheme.primary)
-                        // The circle sits in a box one title line tall, so it lines up with the first line.
-                        Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
-                            Box(Modifier.size(width = 26.dp, height = lineHeight), contentAlignment = Alignment.Center) {
-                                CheckCircle(checked = draft.done || advanced != null, onToggle = { tick() }, label = draft.title, modifier = Modifier.requiredSize(44.dp))
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            BasicTextField(
-                                value = draft.title,
-                                onValueChange = { draft = draft.copy(title = it) },
-                                textStyle = titleStyle,
-                                cursorBrush = cursor,
-                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                                modifier = Modifier.weight(1f),
-                                decorationBox = { inner ->
-                                    Box {
-                                        if (draft.title.isEmpty()) Text("Task name", style = titleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        inner()
-                                    }
-                                },
-                            )
-                        }
-                        val notesStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        BasicTextField(
-                            value = draft.notes,
-                            onValueChange = { draft = draft.copy(notes = it) },
-                            textStyle = notesStyle,
-                            cursorBrush = cursor,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.fillMaxWidth().padding(start = 58.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (draft.notes.isEmpty()) Text("Add notes", style = notesStyle.copy(color = MaterialTheme.colorScheme.outline))
-                                    inner()
-                                }
-                            },
+                // The cat leans on the page's edge, wearing the task's mood.
+                Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 20.dp).peekOver(10.dp), verticalAlignment = Alignment.Bottom) {
+                    Cat(mood.face, Modifier.size(width = 84.dp, height = 62.dp), peeking = true)
+                    Column(Modifier.padding(start = 18.dp, bottom = 18.dp).weight(1f)) {
+                        Text(
+                            draft.dueDate?.let { formatDay(LocalDate.ofEpochDay(it), today) } ?: "No date",
+                            style = MaterialTheme.typography.headlineMedium,
                         )
-                        val nextText = advanced?.after?.dueDate?.let { dayWords(LocalDate.ofEpochDay(it), today) }
-                        AnimatedVisibility(
-                            visible = advanced != null || backNote != null,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            DoneLine(
-                                text = if (advanced != null) "Done for today. Next: ${nextText ?: "no date"}" else backNote.orEmpty(),
-                                done = advanced != null,
-                                onUndo = { tick() },
-                            )
-                        }
+                        Text(moodLine(mood, draft.dueMinute), style = MaterialTheme.typography.bodyMedium, color = onMoodSoft())
                     }
-                    Card {
-                        val day = draft.dueDate?.let { LocalDate.ofEpochDay(it) }
-                        DetailRow(Icons.Filled.DateRange, "Date", day?.let { formatDay(it, today) } ?: "No date", onClick = { pickDate = true }, highlight = dateFlash.value) {
-                            if (day != null) {
-                                IconButton(onClick = { draft = draft.copy(dueDate = null, dueMinute = null, remind = false, repeatRule = null) }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Remove date", modifier = Modifier.size(18.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    Column(Modifier.navigationBarsPadding()) {
+                        Column(
+                            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column {
+                                val titleStyle = MaterialTheme.typography.displaySmall.copy(color = MaterialTheme.colorScheme.onSurface)
+                                val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
+                                val cursor = SolidColor(MaterialTheme.colorScheme.primary)
+                                // The circle sits in a box one title line tall, so it lines up with the first line.
+                                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp)) {
+                                    Box(Modifier.size(width = 28.dp, height = lineHeight), contentAlignment = Alignment.Center) {
+                                        CheckCircle(checked = draft.done || advanced != null, onToggle = { tick() }, label = draft.title, modifier = Modifier.requiredSize(44.dp))
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    BasicTextField(
+                                        value = draft.title,
+                                        onValueChange = { draft = draft.copy(title = it) },
+                                        textStyle = titleStyle,
+                                        cursorBrush = cursor,
+                                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                        modifier = Modifier.weight(1f),
+                                        decorationBox = { inner ->
+                                            Box {
+                                                if (draft.title.isEmpty()) Text("Task name", style = titleStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                inner()
+                                            }
+                                        },
+                                    )
+                                }
+                                val notesStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                BasicTextField(
+                                    value = draft.notes,
+                                    onValueChange = { draft = draft.copy(notes = it) },
+                                    textStyle = notesStyle,
+                                    cursorBrush = cursor,
+                                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                    modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 8.dp, top = 8.dp, bottom = 14.dp),
+                                    decorationBox = { inner ->
+                                        Box {
+                                            if (draft.notes.isEmpty()) Text("Add notes", style = notesStyle.copy(color = MaterialTheme.colorScheme.outline))
+                                            inner()
+                                        }
+                                    },
+                                )
+                                val nextText = advanced?.after?.dueDate?.let { dayWords(LocalDate.ofEpochDay(it), today) }
+                                AnimatedVisibility(
+                                    visible = advanced != null || backNote != null,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
+                                ) {
+                                    DoneLine(
+                                        text = if (advanced != null) "Done for today. Next: ${nextText ?: "no date"}" else backNote.orEmpty(),
+                                        done = advanced != null,
+                                        onUndo = { tick() },
+                                    )
                                 }
                             }
-                        }
-                        Divider()
-                        DetailRow(TickIcons.Clock, "Time", draft.dueMinute?.let { formatMinute(it) } ?: "No time", onClick = { pickTime = true }) {
-                            if (draft.dueMinute != null) {
-                                IconButton(onClick = { draft = draft.copy(dueMinute = null) }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Remove time", modifier = Modifier.size(18.dp))
+                            Card {
+                                val day = draft.dueDate?.let { LocalDate.ofEpochDay(it) }
+                                DetailRow(Icons.Filled.DateRange, "Date", day?.let { formatDay(it, today) } ?: "No date", onClick = { pickDate = true }, highlight = dateFlash.value) {
+                                    if (day != null) {
+                                        IconButton(onClick = { draft = draft.copy(dueDate = null, dueMinute = null, remind = false, repeatRule = null) }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Remove date", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                                Divider()
+                                DetailRow(TickIcons.Clock, "Time", draft.dueMinute?.let { formatMinute(it) } ?: "No time", onClick = { pickTime = true }) {
+                                    if (draft.dueMinute != null) {
+                                        IconButton(onClick = { draft = draft.copy(dueMinute = null) }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Remove time", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                                Divider()
+                                val rule = Repeat.decode(draft.repeatRule)
+                                DetailRow(TickIcons.Repeat, "Repeat", rule?.describe(draft.dueDate?.let { LocalDate.ofEpochDay(it) }) ?: "Never", onClick = { pickRepeat = true }) {
+                                    if (rule != null) {
+                                        IconButton(onClick = { draft = draft.copy(repeatRule = null) }) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Stop repeating", modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                }
+                                Divider()
+                                Box {
+                                    val current = lists.firstOrNull { it.id == draft.listId }
+                                    DetailRow(TickIcons.ListIcon, "List", current?.name ?: "None", onClick = { listMenu = true }) {
+                                        if (current != null) ListDot(current.color, Modifier.padding(end = 12.dp), size = 10.dp)
+                                    }
+                                    TickMenu(listMenu, { listMenu = false }) {
+                                        MenuRow("None", selected = draft.listId == null, leading = { EmptyDot() }, onClick = { draft = draft.copy(listId = null); listMenu = false })
+                                        MenuDivider()
+                                        lists.forEach { l ->
+                                            MenuRow(
+                                                l.name,
+                                                selected = draft.listId == l.id,
+                                                leading = { ListDot(l.color, size = 10.dp) },
+                                                onClick = { draft = draft.copy(listId = l.id); listMenu = false },
+                                            )
+                                        }
+                                    }
+                                }
+                                Divider()
+                                Box {
+                                    var prioMenu by remember { mutableStateOf(false) }
+                                    DetailRow(TickIcons.FlagOutline, "Priority", Priority.label(draft.priority), onClick = { prioMenu = true }) {
+                                        if (draft.priority > 0) PriorityFlag(draft.priority, Modifier.padding(end = 12.dp), size = 18.dp)
+                                    }
+                                    PriorityMenu(prioMenu, draft.priority, { prioMenu = false }) { draft = draft.copy(priority = it) }
+                                }
+                                Divider()
+                                DetailRow(
+                                    Icons.Filled.Notifications,
+                                    "Reminder",
+                                    when {
+                                        draft.dueDate == null -> "Pick a date first"
+                                        !draft.remind -> "Off"
+                                        else -> "Notifies you " + offsetText(draft.remindOffset)
+                                    },
+                                    onClick = { if (draft.dueDate != null) draft = draft.copy(remind = !draft.remind) },
+                                ) {
+                                    Switch(
+                                        checked = draft.remind && draft.dueDate != null,
+                                        onCheckedChange = { draft = draft.copy(remind = it) },
+                                        enabled = draft.dueDate != null,
+                                        modifier = Modifier.padding(end = 12.dp),
+                                    )
+                                }
+                                AnimatedVisibility(
+                                    visible = draft.remind && draft.dueDate != null,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
+                                ) {
+                                    // Short labels and no extra touch padding keep the four choices on one tight row.
+                                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                                        FlowRow(
+                                            Modifier.padding(start = 56.dp, end = 16.dp, bottom = 14.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            offsets.forEach { (min, label) ->
+                                                FilterChip(
+                                                    draft.remindOffset == min,
+                                                    { draft = draft.copy(remindOffset = min) },
+                                                    { Text(label) },
+                                                    colors = chipColors(),
+                                                    modifier = Modifier.heightIn(min = 48.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                            Spacer(Modifier.height(8.dp))
                         }
-                        Divider()
-                        val rule = Repeat.decode(draft.repeatRule)
-                        DetailRow(TickIcons.Repeat, "Repeat", rule?.describe(draft.dueDate?.let { LocalDate.ofEpochDay(it) }) ?: "Never", onClick = { pickRepeat = true }) {
-                            if (rule != null) {
-                                IconButton(onClick = { draft = draft.copy(repeatRule = null) }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Stop repeating", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                        Divider()
-                        Box {
-                            val current = lists.firstOrNull { it.id == draft.listId }
-                            DetailRow(TickIcons.ListIcon, "List", current?.name ?: "None", onClick = { listMenu = true }) {
-                                if (current != null) ListDot(current.color, Modifier.padding(end = 12.dp), size = 10.dp)
-                            }
-                            TickMenu(listMenu, { listMenu = false }) {
-                                MenuRow("None", selected = draft.listId == null, leading = { EmptyDot() }, onClick = { draft = draft.copy(listId = null); listMenu = false })
-                                MenuDivider()
-                                lists.forEach { l ->
-                                    MenuRow(
-                                        l.name,
-                                        selected = draft.listId == l.id,
-                                        leading = { ListDot(l.color, size = 10.dp) },
-                                        onClick = { draft = draft.copy(listId = l.id); listMenu = false },
+                        Box(Modifier.padding(16.dp)) {
+                            // A pastel pill with a cat, so it reads as finishing the task, not saving.
+                            val ticked = draft.done || advanced != null
+                            Surface(
+                                onClick = { tick() },
+                                shape = CircleShape,
+                                color = moodColor(if (ticked) Mood.Today else Mood.Done),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    Modifier.heightIn(min = 60.dp).padding(horizontal = 20.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    Cat(if (ticked) CatFace.Thinking else CatFace.Grateful, Modifier.size(width = 36.dp, height = 30.dp))
+                                    Text(
+                                        when {
+                                            advanced != null -> "Not done yet"
+                                            draft.done -> "Mark as not done"
+                                            else -> "Mark task as done"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
                                     )
                                 }
                             }
                         }
-                        Divider()
-                        Box {
-                            var prioMenu by remember { mutableStateOf(false) }
-                            DetailRow(TickIcons.FlagOutline, "Priority", Priority.label(draft.priority), onClick = { prioMenu = true }) {
-                                if (draft.priority > 0) PriorityFlag(draft.priority, Modifier.padding(end = 12.dp), size = 18.dp)
-                            }
-                            PriorityMenu(prioMenu, draft.priority, { prioMenu = false }) { draft = draft.copy(priority = it) }
-                        }
-                        Divider()
-                        DetailRow(
-                            Icons.Filled.Notifications,
-                            "Reminder",
-                            when {
-                                draft.dueDate == null -> "Pick a date first"
-                                !draft.remind -> "Off"
-                                else -> "Notifies you " + offsetText(draft.remindOffset)
-                            },
-                            onClick = { if (draft.dueDate != null) draft = draft.copy(remind = !draft.remind) },
-                        ) {
-                            Switch(
-                                checked = draft.remind && draft.dueDate != null,
-                                onCheckedChange = { draft = draft.copy(remind = it) },
-                                enabled = draft.dueDate != null,
-                                modifier = Modifier.padding(end = 12.dp),
-                            )
-                        }
-                        AnimatedVisibility(
-                            visible = draft.remind && draft.dueDate != null,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            // Short labels and no extra touch padding keep the four choices on one tight row.
-                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                                FlowRow(
-                                    Modifier.padding(start = 56.dp, end = 16.dp, bottom = 14.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    offsets.forEach { (min, label) ->
-                                        FilterChip(
-                                            draft.remindOffset == min,
-                                            { draft = draft.copy(remindOffset = min) },
-                                            { Text(label) },
-                                            colors = chipColors(),
-                                            modifier = Modifier.heightIn(min = 48.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-                Box(Modifier.padding(16.dp)) {
-                    // A light button with the list's circle, so it reads as finishing the task, not saving.
-                    val ticked = draft.done || advanced != null
-                    FilledTonalButton(onClick = { tick() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = MaterialTheme.shapes.medium) {
-                        Icon(if (ticked) Icons.Outlined.Refresh else Icons.Outlined.CheckCircle, contentDescription = null)
-                        Spacer(Modifier.size(10.dp))
-                        Text(
-                            when {
-                                advanced != null -> "Not done yet"
-                                draft.done -> "Mark as not done"
-                                else -> "Mark task as done"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
                     }
                 }
             }
@@ -401,9 +432,21 @@ fun DetailScreen(
     }
 }
 
+/** The line under the day at the top: "6:00 PM, due today", "Finished" and so on. */
+private fun moodLine(mood: Mood, minute: Int?): String {
+    val words = when (mood) {
+        Mood.Overdue -> "overdue"
+        Mood.Today -> "due today"
+        Mood.Soon -> "coming up"
+        Mood.Someday -> "whenever you like"
+        Mood.Done -> "all done"
+    }
+    return if (minute != null) formatMinute(minute) + ", " + words else words.replaceFirstChar { it.uppercase() }
+}
+
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 4.dp)) { content() }
     }
 }

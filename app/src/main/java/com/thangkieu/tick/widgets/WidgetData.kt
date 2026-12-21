@@ -1,18 +1,19 @@
 package com.thangkieu.tick.widgets
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.glance.color.ColorProvider
+import androidx.glance.unit.ColorProvider as GlanceColor
 import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.ui.CatFace
+import com.thangkieu.tick.ui.Mood
+import com.thangkieu.tick.ui.moodOf
 import com.thangkieu.tick.ui.tickColorScheme
 import java.time.LocalDate
 import java.time.LocalTime
@@ -93,23 +94,17 @@ object WidgetData {
     fun formatMinute(m: Int): String =
         LocalTime.of(m / 60, m % 60).format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
 
-    /** Today's progress ring, drawn as a picture because widgets can't draw arcs themselves. */
-    fun ring(done: Int, total: Int, track: Int, progress: Int, sizePx: Int = 220): Bitmap {
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val stroke = sizePx * 0.11f
-        val rect = RectF(stroke / 2, stroke / 2, sizePx - stroke / 2, sizePx - stroke / 2)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = stroke
-            strokeCap = Paint.Cap.ROUND
-        }
-        paint.color = track
-        canvas.drawArc(rect, 0f, 360f, false, paint)
-        if (total > 0 && done > 0) {
-            paint.color = progress
-            canvas.drawArc(rect, -90f, 360f * done / total, false, paint)
-        }
-        return bmp
+    /** A mood's pastel for the light and dark phone theme. A fixed app theme uses one for both. */
+    fun pastel(mood: Mood, mode: ThemeMode): GlanceColor = when (mode) {
+        ThemeMode.System -> ColorProvider(day = mood.light, night = mood.dark)
+        ThemeMode.Light -> ColorProvider(day = mood.light, night = mood.light)
+        ThemeMode.Dark -> ColorProvider(day = mood.dark, night = mood.dark)
     }
+
+    fun mood(t: TaskEntity, today: LocalDate): Mood =
+        moodOf(t, today, LocalTime.now().let { it.hour * 60 + it.minute })
+
+    /** How the widget's cat feels: worried about anything late, happy with work to do, grateful when it's all done. */
+    fun face(open: List<TaskEntity>, today: LocalDate): CatFace =
+        open.minOfOrNull { mood(it, today) }?.face ?: Mood.Done.face
 }

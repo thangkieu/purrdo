@@ -14,6 +14,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
@@ -50,6 +52,7 @@ import androidx.glance.text.TextStyle
 import com.thangkieu.tick.MainActivity
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.TickRepository
 import com.thangkieu.tick.reminders.Reminders
 import java.time.LocalDate
@@ -92,14 +95,14 @@ class TodayWidget : GlanceAppWidget() {
             val prefs = currentState<Preferences>()
             val filter = WidgetFilter.parse(prefs[WIDGET_FILTER])
             GlanceTheme(colors = ColorProviders(light = light, dark = dark)) {
-                WideContent(context, tasks, lists, filter)
+                WideContent(context, tasks, lists, filter, settings.themeMode)
             }
         }
     }
 }
 
 @Composable
-private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<ListEntity>, filter: WidgetFilter) {
+private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<ListEntity>, filter: WidgetFilter, mode: ThemeMode) {
     val today = LocalDate.now()
     val open = tasks.filter { !it.done && WidgetData.matches(it, filter, today) }
     Column(
@@ -107,9 +110,15 @@ private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<L
             .fillMaxSize()
             .background(GlanceTheme.colors.widgetBackground)
             .cornerRadius(28.dp)
-            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp),
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                provider = ImageProvider(WidgetData.face(open, today).full),
+                contentDescription = null,
+                modifier = GlanceModifier.size(width = 40.dp, height = 34.dp).clickable(actionStartActivity(openAppIntent(context))),
+            )
+            Spacer(GlanceModifier.width(8.dp))
             Text(
                 text = WidgetData.title(filter, lists),
                 style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
@@ -124,8 +133,8 @@ private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<L
             )
             Box(
                 modifier = GlanceModifier
-                    .size(40.dp)
-                    .cornerRadius(14.dp)
+                    .size(44.dp)
+                    .cornerRadius(22.dp)
                     .background(GlanceTheme.colors.primary)
                     .clickable(actionStartActivity(newTaskIntent(context))),
                 contentAlignment = Alignment.Center,
@@ -133,7 +142,7 @@ private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<L
                 Text("+", style = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onPrimary))
             }
         }
-        Spacer(GlanceModifier.height(4.dp))
+        Spacer(GlanceModifier.height(8.dp))
         if (open.isEmpty()) {
             Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
@@ -144,29 +153,33 @@ private fun WideContent(context: Context, tasks: List<TaskEntity>, lists: List<L
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
                 items(open, itemId = { it.id }) { t ->
-                    Row(
-                        modifier = GlanceModifier.fillMaxWidth().height(42.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CheckBox(
-                            checked = false,
-                            onCheckedChange = actionRunCallback<CompleteTaskAction>(
-                                actionParametersOf(CompleteTaskAction.TaskId to t.id),
-                            ),
-                        )
-                        Text(
-                            text = t.title,
-                            maxLines = 1,
-                            style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onSurface),
-                            modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(openTaskIntent(context, t.id))),
-                        )
-                        Text(
-                            text = WidgetData.timeText(t, today),
-                            style = TextStyle(
-                                fontSize = 13.sp,
-                                color = if (WidgetData.overdue(t, today)) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant,
-                            ),
-                        )
+                    // The gap between rows sits inside each one, since a widget list has no spacing of its own.
+                    Column(GlanceModifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                        Row(
+                            modifier = GlanceModifier.fillMaxWidth().height(46.dp).cornerRadius(18.dp).background(WidgetData.pastel(WidgetData.mood(t, today), mode)).padding(start = 8.dp, end = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CheckBox(
+                                checked = false,
+                                onCheckedChange = actionRunCallback<CompleteTaskAction>(
+                                    actionParametersOf(CompleteTaskAction.TaskId to t.id),
+                                ),
+                            )
+                            Text(
+                                text = t.title,
+                                maxLines = 1,
+                                style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onSurface),
+                                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity(openTaskIntent(context, t.id))),
+                            )
+                            Text(
+                                text = WidgetData.timeText(t, today),
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = if (WidgetData.overdue(t, today)) FontWeight.Bold else FontWeight.Normal,
+                                    color = GlanceTheme.colors.onSurface,
+                                ),
+                            )
+                        }
                     }
                 }
             }

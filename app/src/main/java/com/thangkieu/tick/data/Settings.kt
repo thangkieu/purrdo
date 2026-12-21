@@ -96,7 +96,7 @@ data class AppSettings(
     /** Changes each time a new photo is saved, so the app loads the new file. */
     val photoStamp: Long = 0L,
     val falling: FallingEffect = FallingEffect.Off,
-    /** Let the falling effect pile up on the title, New task and the voice button. Off until you turn it on. */
+    /** Let the falling effect pile up on the title, the talk card and the tab bar. Off until you turn it on. */
     val pileUp: Boolean = false,
     /** Whether the Completed section under a list is open. Closed until you open it. */
     val showCompleted: Boolean = false,

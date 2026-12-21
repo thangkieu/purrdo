@@ -22,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,11 +41,11 @@ object Priority {
     /** The flag colour. A little lighter on a dark theme so it still reads. */
     @Composable
     fun color(p: Int): Color {
-        val dark = MaterialTheme.colorScheme.surface.luminance() < 0.4f
+        val dark = isDarkUi()
         return when (p) {
             3 -> if (dark) Color(0xFFF2766B) else Color(0xFFD93025)
-            2 -> if (dark) Color(0xFFF0B547) else Color(0xFFD08A00)
-            1 -> if (dark) Color(0xFF7FA8EE) else Color(0xFF3D7BD9)
+            2 -> if (dark) Color(0xFFF0B547) else Color(0xFFA86400)
+            1 -> if (dark) Color(0xFF7FA8EE) else Color(0xFF2F66BF)
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     }

@@ -57,11 +57,13 @@ fun CheckCircle(
     checked: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 26.dp,
+    size: Dp = 28.dp,
     label: String = "",
     /** The ring colour when not done, e.g. the task's priority colour. */
     ring: Color? = null,
 ) {
+    // A pale middle, so the circle stands out on a pastel card.
+    val well = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
     val primary = MaterialTheme.colorScheme.primary
     val outline = ring ?: MaterialTheme.colorScheme.onSurfaceVariant
     val onPrimary = MaterialTheme.colorScheme.onPrimary
@@ -110,6 +112,7 @@ fun CheckCircle(
                 drawCircle(primary.copy(alpha = (1f - b) * 0.6f), radius = r * (1f + b * 0.9f), style = Stroke(2.dp.toPx()))
             }
             val f = fill.coerceIn(0f, 1f)
+            drawCircle(well, radius = r)
             if (f > 0f) drawCircle(primary.copy(alpha = f), radius = r)
             drawCircle(lerp(outline, primary, f), radius = r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
             if (fill > 0.02f) {
@@ -167,25 +170,6 @@ fun StrikeText(
             }
         },
     )
-}
-
-/** Today's progress ring. */
-@Composable
-fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp = 52.dp, textColor: Color = MaterialTheme.colorScheme.onSurface) {
-    val target = if (total == 0) 0f else done.toFloat() / total
-    val sweep by animateFloatAsState(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "ring")
-    val track = MaterialTheme.colorScheme.primaryContainer
-    val color = MaterialTheme.colorScheme.primary
-    Box(modifier.size(size).semantics { contentDescription = "$done of $total done" }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = 6.dp.toPx()
-            drawArc(track, 0f, 360f, false, topLeft = Offset(stroke / 2, stroke / 2), size = this.size.copy(this.size.width - stroke, this.size.height - stroke), style = Stroke(stroke))
-            if (sweep > 0f) {
-                drawArc(color, -90f, 360f * sweep, false, topLeft = Offset(stroke / 2, stroke / 2), size = this.size.copy(this.size.width - stroke, this.size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-        }
-        Text("$done/$total", style = MaterialTheme.typography.labelLarge, color = textColor)
-    }
 }
 
 @Composable
@@ -252,12 +236,12 @@ val MenuShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
 
 /** A calendar with today's day number on it, for the Today filter. */
 @Composable
-fun TodayIcon(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 18.dp) {
+fun TodayIcon(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 18.dp, description: String? = null) {
     val day = java.time.LocalDate.now().dayOfMonth.toString()
     val color = androidx.compose.material3.LocalContentColor.current
     val fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.40f).toSp() }
     Box(modifier.size(size)) {
-        androidx.compose.material3.Icon(TickIcons.CalendarBlank, contentDescription = null, tint = color, modifier = Modifier.size(size))
+        androidx.compose.material3.Icon(TickIcons.CalendarBlank, contentDescription = description, tint = color, modifier = Modifier.size(size))
         Text(
             day,
             color = color,

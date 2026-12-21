@@ -1,5 +1,8 @@
 package com.thangkieu.tick.ui
 
+import java.time.YearMonth
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -80,6 +83,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
 
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newTask by rememberSaveable { mutableStateOf(false) }
+    // The day a new task starts with, as an epoch day, or null for none.
+    var newTaskDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Where the home screen was, kept here so it's still there after opening a task.
+    val homeScroll = rememberLazyListState()
+    var month by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
+    var pickedDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var colours by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
@@ -142,7 +151,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
 
     LaunchedEffect(launch) {
         when (launch) {
-            Launch.NewTask -> { openId = null; rambleText = null; newTask = true }
+            Launch.NewTask -> { openId = null; rambleText = null; newTaskDay = LocalDate.now().toEpochDay().takeIf { filter == Filter.Today }; newTask = true }
             is Launch.OpenTask -> { rambleText = null; newTask = false; openId = launch.id }
             null -> {}
         }
@@ -287,6 +296,14 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
     val falling = s.falling != FallingEffect.Off
     val pileAnchors = remember { PileAnchors() }
     val piling = falling && s.pileUp
+    // White clock and battery over a photo cover, until it scrolls away or another page covers it.
+    val coverInView by remember { derivedStateOf { homeScroll.firstVisibleItemIndex == 0 && homeScroll.firstVisibleItemScrollOffset < 300 } }
+    val whiteStatusBar = dark ||
+        (photoCover(s, savedPhoto) && filter == Filter.Today && coverInView && openId == null && rambleText == null && !adjusting)
+    LaunchedEffect(whiteStatusBar, dark) {
+        val window = (context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !whiteStatusBar
+    }
     TickTheme(s) {
       CompositionLocalProvider(LocalSeeThrough provides falling, LocalPileAnchors provides (if (piling) pileAnchors else null)) {
         Box(Modifier.fillMaxSize()) {
@@ -315,7 +332,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                             onToggle = ::toggle,
                             onDelete = { requestDelete(it, fromDetail = false) },
                             onOpen = { openId = it.id },
-                            onNewTask = { newTask = true },
+                            onNewTask = { day -> newTaskDay = day?.toEpochDay(); newTask = true },
                             onNewList = { newList = true },
                             onDeleteList = { id -> vm.deleteList(id) },
                             askBeforeDelete = s.confirmDelete,
@@ -330,6 +347,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
                             sortMode = s.sortMode,
                             groupByDate = s.groupByDate,
                             onSort = { sorting = true },
+                            listState = homeScroll,
+                            month = YearMonth.parse(month),
+                            onMonth = { month = it.toString() },
+                            pickedDay = pickedDay?.let { LocalDate.ofEpochDay(it) },
+                            onPickDay = { pickedDay = it?.toEpochDay() },
+                            overPhoto = photoCover(s, savedPhoto),
                         )
                     } else {
                         DetailScreen(
@@ -419,7 +442,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit) {
             val f = filter
             NewTaskSheet(
                 lists = lists,
-                initialDate = if (f == Filter.Today) LocalDate.now() else null,
+                initialDate = newTaskDay?.let { LocalDate.ofEpochDay(it) },
                 initialListId = (f as? Filter.InList)?.id,
                 onDismiss = { newTask = false },
                 onAdd = { vm.add(it) },

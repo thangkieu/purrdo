@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -31,6 +30,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.material3.ColorProviders
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
@@ -39,11 +39,12 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.thangkieu.tick.MainActivity
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.TickRepository
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** The small 2 x 2 widget: today's progress and when the next task is due. */
+/** The small 2 x 2 widget: a cat that shows how today is going, and when the next task is due. */
 class SmallWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
@@ -53,20 +54,17 @@ class SmallWidget : GlanceAppWidget() {
         val first = repo.allTasks()
         val settings = repo.settingsStore.current()
         val (light, dark) = WidgetData.schemes(context, settings)
-        val darkMode = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val scheme = if (darkMode) dark else light
         provideContent {
             val tasks by repo.tasks.collectAsState(initial = first)
             GlanceTheme(colors = ColorProviders(light = light, dark = dark)) {
-                SmallContent(tasks, scheme.primary.toArgb(), scheme.primaryContainer.toArgb())
+                SmallContent(tasks, settings.themeMode)
             }
         }
     }
 }
 
 @Composable
-private fun SmallContent(tasks: List<TaskEntity>, ringColor: Int, trackColor: Int) {
+private fun SmallContent(tasks: List<TaskEntity>, mode: ThemeMode) {
     val context = LocalContext.current
     val today = LocalDate.now()
     val todays = tasks.filter { WidgetData.isToday(it, today) && (!it.done || doneToday(it, today)) }
@@ -87,22 +85,16 @@ private fun SmallContent(tasks: List<TaskEntity>, ringColor: Int, trackColor: In
             .clickable(actionStartActivity(openAppIntent(context))),
     ) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Box(modifier = GlanceModifier.size(72.dp), contentAlignment = Alignment.Center) {
-                Image(
-                    provider = ImageProvider(WidgetData.ring(done, total, trackColor, ringColor)),
-                    contentDescription = "$done of $total done today",
-                    modifier = GlanceModifier.size(72.dp),
-                )
-                Text(
-                    text = "$done/$total",
-                    style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
-                )
-            }
+            Image(
+                provider = ImageProvider(WidgetData.face(todays.filter { !it.done }, today).full),
+                contentDescription = "$done of $total done today",
+                modifier = GlanceModifier.size(width = 60.dp, height = 51.dp),
+            )
             Spacer(GlanceModifier.defaultWeight())
             Box(
                 modifier = GlanceModifier
-                    .size(36.dp)
-                    .cornerRadius(12.dp)
+                    .size(44.dp)
+                    .cornerRadius(22.dp)
                     .background(GlanceTheme.colors.primary)
                     .clickable(actionStartActivity(newTaskIntent(context))),
                 contentAlignment = Alignment.Center,
@@ -120,9 +112,18 @@ private fun SmallContent(tasks: List<TaskEntity>, ringColor: Int, trackColor: In
             style = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = GlanceTheme.colors.onSurface),
             maxLines = 1,
         )
+        if (total > 0) {
+            // One pill per task, finished ones first. A widget row holds ten things at most, gaps included.
+            Row(modifier = GlanceModifier.padding(top = 6.dp, bottom = 4.dp)) {
+                todays.map { WidgetData.mood(it, today) }.sortedByDescending { it.ordinal }.take(5).forEachIndexed { i, m ->
+                    if (i > 0) Spacer(GlanceModifier.width(4.dp))
+                    Box(GlanceModifier.size(width = 16.dp, height = 10.dp).cornerRadius(5.dp).background(WidgetData.pastel(m, mode))) {}
+                }
+            }
+        }
         Spacer(GlanceModifier.height(2.dp))
         Text(
-            text = next?.dueMinute?.let { "Next: " + WidgetData.formatMinute(it) } ?: " ",
+            text = next?.dueMinute?.let { "Next: " + WidgetData.formatMinute(it) } ?: if (total > 0) "$done of $total done" else " ",
             style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant),
             maxLines = 1,
         )

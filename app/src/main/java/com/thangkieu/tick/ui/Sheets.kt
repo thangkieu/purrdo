@@ -414,7 +414,7 @@ fun ColourSheet(
             SheetTitle("Home cover")
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BackdropTile("Default", settings.backdrop == Backdrop.None, Modifier.width(64.dp), onClick = { onBackdrop(Backdrop.None) }) {
-                    JournalCat(Modifier.size(42.dp), peeking = true)
+                    Cat(CatFace.Happy, Modifier.size(42.dp))
                 }
                 val photoOn = settings.backdrop == Backdrop.Photo && photo != null
                 BackdropTile(
@@ -539,7 +539,7 @@ fun ColourSheet(
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(pileTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "$what on the title, New task and the voice button. Shake your phone to knock it off. Uses more battery, so it stays off until you turn it on.",
+                            "$what on the title, the talk card and the tab bar. Shake your phone to knock it off. Uses more battery, so it stays off until you turn it on.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
