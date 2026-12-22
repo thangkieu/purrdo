@@ -91,6 +91,7 @@ jobs:
             adb shell am instrument -w -r com.thangkieu.tick.test/androidx.test.runner.AndroidJUnitRunner > device-tests.txt 2>&1 || true
             grep -E "INSTRUMENTATION_STATUS: (class|test)=|INSTRUMENTATION_STATUS_CODE|stack=|OK \(|FAILURES|Tests run" device-tests.txt | head -60 || true
             if ! grep -q "^OK (" device-tests.txt; then echo "Device tests failed"; cat device-tests.txt | head -120; exit 1; fi
+            for n in small_light small_dark wide_light wide_dark; do echo "PREVIEW_BEGIN $n"; adb shell run-as com.thangkieu.tick base64 -w 0 files/previews/$n.png || true; echo; echo "PREVIEW_END $n"; done
             if ! grep -q "Events injected: 600" monkey.txt; then echo "The tap test did not finish all 600 taps"; tail -40 live.txt; exit 1; fi
             if grep -q "ANR in com.thangkieu.tick" live.txt || grep -q "NOT RESPONDING: com.thangkieu.tick" monkey.txt; then echo "Purrdo stopped responding"; exit 1; fi
             if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 30 "FATAL EXCEPTION" logcat.txt | head -60; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi

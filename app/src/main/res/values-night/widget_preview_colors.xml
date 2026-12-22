@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colours for the widget picker previews only: Purrdo's default Ocean look, dark. -->
+<resources>
+    <color name="wp_bg">#0D1E25</color>
+    <color name="wp_on">#E6ECEE</color>
+    <color name="wp_on_var">#B4C2C8</color>
+    <color name="wp_primary">#8EB5C2</color>
+    <color name="wp_on_primary">#102E39</color>
+    <color name="wp_track">#16485A</color>
+    <color name="wp_check">#8A9AA1</color>
+    <color name="wp_error">#FFB4A0</color>
+</resources>

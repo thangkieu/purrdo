@@ -3,6 +3,7 @@
     android:configure="com.thangkieu.tick.widgets.WidgetConfigActivity"
     android:description="@string/widget_wide_description"
     android:initialLayout="@layout/glance_default_loading_layout"
+    android:previewLayout="@layout/widget_wide_preview"
     android:minWidth="250dp"
     android:minHeight="110dp"
     android:minResizeWidth="180dp"
