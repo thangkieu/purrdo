@@ -17,13 +17,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check the version tag and signing secrets
+        if: github.ref_type == 'tag'
+        env:
+          PURRDO_KEYSTORE_BASE64: ${{ secrets.PURRDO_KEYSTORE_BASE64 }}
+          PURRDO_KEYSTORE_PASSWORD: ${{ secrets.PURRDO_KEYSTORE_PASSWORD }}
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag must look like v1.4.0, or v1.4.0-beta.1 for a test build"; exit 1
+          fi
+          if [ -z "$PURRDO_KEYSTORE_BASE64" ] || [ -z "$PURRDO_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add the PURRDO_KEYSTORE_BASE64 and PURRDO_KEYSTORE_PASSWORD secrets first (see RELEASING.md)"; exit 1
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Test and build
-        run: ./gradlew --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest
+        run: ./gradlew --stacktrace testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -35,6 +47,11 @@ jobs:
         with:
           name: purrdo-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload release APK, not yet signed with the release key
+        uses: actions/upload-artifact@v4
+        with:
+          name: purrdo-release-to-sign
+          path: app/build/outputs/apk/release/app-release.apk
       - name: Upload device test APK
         uses: actions/upload-artifact@v4
         with:
@@ -46,9 +63,13 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: purrdo-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: purrdo-release-to-sign
       - uses: actions/download-artifact@v4
         with:
           name: purrdo-device-tests
@@ -96,6 +117,7 @@ jobs:
             if grep -q "ANR in com.thangkieu.tick" live.txt || grep -q "NOT RESPONDING: com.thangkieu.tick" monkey.txt; then echo "Purrdo stopped responding"; exit 1; fi
             if grep -q "FATAL EXCEPTION" logcat.txt || grep -q "CRASH:" monkey.txt; then grep -A 30 "FATAL EXCEPTION" logcat.txt | head -60; grep -A 20 "CRASH:" monkey.txt | head -40; exit 1; fi
             echo "No crashes"
+            .github/scripts/test-release-update.sh app-debug.apk app-release.apk
       - name: Upload smoke results
         if: always()
         uses: actions/upload-artifact@v4
@@ -124,12 +146,17 @@ jobs:
         run: |
           mv app-debug.apk purrdo.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest purrdo.apk --title "Purrdo (build ${{ github.run_number }})" \
+          # A test build, so pre-release. Until the first version is out it stays a normal release,
+          # because then it is the only thing the website can offer.
+          flag=()
+          case "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)" in v*) flag=(--prerelease) ;; esac
+          gh release create latest purrdo.apk "${flag[@]}" --title "Purrdo (build ${{ github.run_number }})" \
             --notes "Newest build from main. Download purrdo.apk on your phone and open it to install or update." \
             --target "${{ github.sha }}"
 
   versioned-release:
-    # A v* tag (like v1.0.0) gets its own release with purrdo.apk, next to the rolling "latest" one.
+    # A version tag gets its own release with purrdo.apk, signed with the release key.
+    # v1.4.0 is a normal release; v1.4.0-beta.1 is a pre-release.
     needs: smoke
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -137,19 +164,36 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: purrdo-apk
+          name: purrdo-release-to-sign
+      - name: Sign
+        env:
+          PURRDO_KEYSTORE_BASE64: ${{ secrets.PURRDO_KEYSTORE_BASE64 }}
+          PURRDO_KEYSTORE_PASSWORD: ${{ secrets.PURRDO_KEYSTORE_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$keystore"' EXIT
+          base64 -d <<< "$PURRDO_KEYSTORE_BASE64" > "$keystore"
+          .github/scripts/sign-release.sh app-release.apk "$keystore" purrdo.apk
+          # Google Cloud needs this SHA-1 for Drive backup. A fingerprint is public, not a secret.
+          keytool -list -v -keystore "$keystore" -storepass:env PURRDO_KEYSTORE_PASSWORD | grep -E "SHA(1|256):" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the APK carries the tag's version
+        run: |
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt2" dump badging purrdo.apk | grep -m1 "^package:" | tee badging.txt
+          grep -qF "versionName='${GITHUB_REF_NAME#v}'" badging.txt
       - name: Publish tagged APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          mv app-debug.apk purrdo.apk
-          notes=".github/release-notes/${{ github.ref_name }}.md"
-          if [ -f "$notes" ]; then flag=(--notes-file "$notes"); else flag=(--notes "Purrdo ${{ github.ref_name }}"); fi
-          tag="${{ github.ref_name }}"
+          tag="$GITHUB_REF_NAME"
+          if [[ "$tag" == *-* ]]; then kind=(--prerelease); else kind=(--latest); fi
+          notes=".github/release-notes/$tag.md"
+          if [ -f "$notes" ]; then text=(--notes-file "$notes"); else text=(--notes "Purrdo $tag"); fi
           if gh release view "$tag" >/dev/null 2>&1; then
             # The release page already exists (made with the tag): add this build's APK to it.
             gh release upload "$tag" purrdo.apk --clobber
+            gh release edit "$tag" "${kind[@]}"
           else
-            gh release create "$tag" purrdo.apk --title "Purrdo $tag" --verify-tag "${flag[@]}"
+            gh release create "$tag" purrdo.apk --title "Purrdo $tag" --verify-tag "${kind[@]}" "${text[@]}"
           fi
