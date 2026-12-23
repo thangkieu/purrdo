@@ -15,14 +15,16 @@ android {
         applicationId = "com.thangkieu.tick"
         minSdk = 26
         targetSdk = 35
+        // The Build workflow's run number, so every build is higher than the one before it.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        // A v* tag builds that exact version (v1.1.0 -> 1.1.0); other builds are 1.1.<run number>.
-        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { it.matches(Regex("v\\d+(\\.\\d+)*")) }?.removePrefix("v")
-            ?: ("1.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
+        // A version tag builds that exact version (v1.4.0 -> 1.4.0); other builds are dev.<run number>.
+        versionName = System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }?.removePrefix("v")
+            ?: ("dev." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0"))
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // One shared key, kept in the repo, so each new build installs over the last one.
+    // One shared key, kept in the repo, for test builds. Tagged releases are signed again with the
+    // private release key by .github/scripts/sign-release.sh.
     signingConfigs {
         getByName("debug") {
             storeFile = rootProject.file("keystore/tick.keystore")

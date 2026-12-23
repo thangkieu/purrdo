@@ -12,12 +12,12 @@ Built with Kotlin, Jetpack Compose, Room, DataStore, Glance and ML Kit GenAI.
 
 ## Install on your phone
 
-1. On your phone, open this repository's **Releases** page (signed in to GitHub) and download **purrdo.apk** from the newest release, called latest.
+1. On your phone, open this repository's **Releases** page (signed in to GitHub) and download **purrdo.apk** from the newest version, such as v1.4.0. The one called **latest** is a test build of the newest code.
 2. Open the downloaded file.
 3. Android asks whether to allow installing apps from that source. Allow it for the app you opened the file with, then tap **Install**.
 4. Open Purrdo and allow notifications so reminders can show.
 
-Each new build is signed with the same key, so later versions install over the old one and keep your tasks.
+Later versions install over the old one and keep your tasks. To make a new version, see [RELEASING.md](RELEASING.md).
 
 ## Build it yourself
 
