@@ -130,30 +130,6 @@ jobs:
             device-tests.txt
             screen.png
 
-  release:
-    # Puts the newest APK that passed the emulator check on the Releases page, as purrdo.apk.
-    needs: smoke
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: purrdo-apk
-      - name: Publish latest APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          mv app-debug.apk purrdo.apk
-          gh release delete latest --yes --cleanup-tag || true
-          # A test build, so pre-release. Until the first version is out it stays a normal release,
-          # because then it is the only thing the website can offer.
-          flag=()
-          case "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)" in v*) flag=(--prerelease) ;; esac
-          gh release create latest purrdo.apk "${flag[@]}" --title "Purrdo (build ${{ github.run_number }})" \
-            --notes "Newest build from main. Download purrdo.apk on your phone and open it to install or update." \
-            --target "${{ github.sha }}"
-
   versioned-release:
     # A version tag gets its own release with purrdo.apk, signed with the release key.
     # v1.4.0 is a normal release; v1.4.0-beta.1 is a pre-release.
