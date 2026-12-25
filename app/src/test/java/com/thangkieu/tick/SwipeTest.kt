@@ -1,5 +1,6 @@
 package com.thangkieu.tick
 
+import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.PhotoTap
 import com.thangkieu.tick.ui.SwipeEnd
 import com.thangkieu.tick.ui.swipeEnd
@@ -35,8 +36,9 @@ class SwipeTest {
         assertEquals(SwipeEnd.Close, end(0f, velocity = 2000f))
     }
 
-    @Test fun anUnknownPhotoTapOpensYourPhotos() {
-        assertEquals(PhotoTap.Photos, PhotoTap.from(null))
+    @Test fun aPhotoTapShowsTheNextPhotoUnlessChosenOtherwise() {
+        assertEquals(PhotoTap.Next, PhotoTap.from(null))
+        assertEquals(PhotoTap.Next, AppSettings().photoTap)
         PhotoTap.entries.forEach { assertEquals(it, PhotoTap.from(it.name)) }
     }
 }

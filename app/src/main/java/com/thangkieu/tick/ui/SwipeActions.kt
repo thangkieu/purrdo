@@ -87,7 +87,10 @@ fun SwipeActions(
     leavesOnDelete: Boolean,
     shape: Shape,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    /** Drawn around the whole row while it slides, when the row itself has no edge of its own. */
+    slidingEdge: Modifier = Modifier,
+    /** Told whether it is sliding: it then has square corners, so it meets the button without a gap. */
+    content: @Composable (sliding: Boolean) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -100,9 +103,12 @@ fun SwipeActions(
     var raw by remember { mutableFloatStateOf(0f) }
     var fromOpen by remember { mutableStateOf(false) }
     val willFinish by remember { derivedStateOf { width > 0 && offset.value > width * 0.35f } }
-    val settle = spring<Float>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+    val sliding by remember { derivedStateOf { offset.value != 0f } }
+    // Opening gives a little; closing doesn't, or the other colour would peep out on the far side.
+    val opening = spring<Float>(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+    val closing = spring<Float>(stiffness = Spring.StiffnessMediumLow)
 
-    LaunchedEffect(open) { if (!open && offset.value < 0f) offset.animateTo(0f, settle) }
+    LaunchedEffect(open) { if (!open && offset.value < 0f) offset.animateTo(0f, closing) }
 
     val drag = rememberDraggableState { delta ->
         raw += delta
@@ -110,10 +116,11 @@ fun SwipeActions(
         scope.launch(start = CoroutineStart.UNDISPATCHED) { offset.snapTo(swipeOffset(raw, button, width.toFloat(), fromOpen)) }
         if (willFinish && !was) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
-    Box(modifier.onSizeChanged { width = it.width }) {
+    // While it slides, the place it slides in keeps the row's outline, so the panel around it never changes shape.
+    Box(modifier.onSizeChanged { width = it.width }.then(if (sliding) slidingEdge.clip(shape) else Modifier)) {
         // Only the part the row has uncovered is painted, because the row itself is see-through.
         Box(
-            Modifier.matchParentSize().clip(shape).drawWithContent {
+            Modifier.matchParentSize().drawWithContent {
                 val x = offset.value
                 if (x > 0f) clipRect(right = x) { drawRect(scheme.primary); this@drawWithContent.drawContent() }
                 else if (x < 0f) clipRect(left = size.width + x) { drawRect(scheme.error); this@drawWithContent.drawContent() }
@@ -169,9 +176,9 @@ fun SwipeActions(
                         if (end == SwipeEnd.ShowDelete && !open) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         if (end == SwipeEnd.Finish) onFinish()
                         onOpenChange(end == SwipeEnd.ShowDelete)
-                        scope.launch { offset.animateTo(if (end == SwipeEnd.ShowDelete) -button else 0f, settle) }
+                        scope.launch { if (end == SwipeEnd.ShowDelete) offset.animateTo(-button, opening) else offset.animateTo(0f, closing) }
                     },
                 ),
-        ) { content() }
+        ) { content(sliding) }
     }
 }

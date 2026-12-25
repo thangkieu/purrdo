@@ -81,6 +81,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -562,6 +563,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
     onOpen: (TaskEntity) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
+    val scheme = MaterialTheme.colorScheme
     SwipeActions(
         open = deleteOpen,
         onOpenChange = onDeleteOpen,
@@ -578,7 +580,8 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
             )
             // First open: each row rises a little after the one above it.
             .riseIn(index.coerceAtMost(8), play = animateIn),
-    ) {
+        slidingEdge = Modifier.panelEdge(part, scheme.panelEdge(), scheme.onSurface.copy(alpha = 0.1f)),
+    ) { sliding ->
         with(sharedScope) {
             TaskRow(
                 task = task,
@@ -586,6 +589,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
                 showList = showList,
                 showDay = showDay,
                 part = part,
+                sliding = sliding,
                 today = today,
                 ticked = ticked,
                 onToggle = {
@@ -614,6 +618,8 @@ private fun TaskRow(
     /** Off under a day's own heading, where only the time is left to say. */
     showDay: Boolean,
     part: PanelPart,
+    /** While it is swiped, the space it slides in draws the corners and the edge. */
+    sliding: Boolean,
     today: LocalDate,
     ticked: Boolean,
     onToggle: () -> Unit,
@@ -629,10 +635,10 @@ private fun TaskRow(
     val timeText = task.dueMinute?.let { formatMinute(it) }
     Surface(
         onClick = onOpen,
-        shape = part.shape,
+        shape = if (sliding) RectangleShape else part.shape,
         color = scheme.panel(),
         contentColor = scheme.onSurface,
-        modifier = modifier.fillMaxWidth().panelEdge(part, scheme.panelEdge(), scheme.onSurface.copy(alpha = 0.1f)),
+        modifier = modifier.fillMaxWidth().then(if (sliding) Modifier else Modifier.panelEdge(part, scheme.panelEdge(), scheme.onSurface.copy(alpha = 0.1f))),
     ) {
         Row(
             Modifier.heightIn(min = 62.dp).padding(start = 7.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),

@@ -23,12 +23,12 @@ enum class PhotoChange(val label: String) {
 
 /** What a tap on the header photo does. */
 enum class PhotoTap(val label: String) {
-    Photos("Your photos"),
     Next("Next photo"),
+    Photos("Your photos"),
     Nothing("Nothing");
 
     companion object {
-        fun from(name: String?): PhotoTap = entries.firstOrNull { it.name == name } ?: Photos
+        fun from(name: String?): PhotoTap = entries.firstOrNull { it.name == name } ?: Next
     }
 }
 
