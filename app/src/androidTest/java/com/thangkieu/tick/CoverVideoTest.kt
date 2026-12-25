@@ -111,6 +111,8 @@ class CoverVideoTest {
             }
             fun picture() = look { it!!.getBitmap(90, 90)!! }
 
+            var opened: Intent? = null
+            app.onActivity { opened = it.intent }
             waitFor("the video to show") { look { it?.player?.showing == true && it.player.isPlaying } }
             val first = picture()
             waitFor("the picture to move") { !picture().sameAs(first) }
@@ -134,6 +136,8 @@ class CoverVideoTest {
                 it.startActivity(Intent(it, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_TASK).putExtra(Reminders.EXTRA_TASK_ID, task))
             }
             waitFor("the video to rest under a task") { look { it != null && it.player.isOpen && !it.player.isPlaying } }
+            // ActivityScenario knows the activity by the intent it was opened with, and can't close it with another one.
+            app.onActivity { it.intent = opened }
         }
     }
 }
