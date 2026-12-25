@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,15 +38,18 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.PhotoChange
@@ -100,8 +105,9 @@ fun PhotoSheet(
                 }
             }
             Text(
-                if (settings.photos.size > 1) "Copies stay on your phone, inside Purrdo."
-                else "Pick several and they can take turns. Copies stay on your phone, inside Purrdo.",
+                "Videos play without sound, up to ${CoverVideo.MAX_SECONDS} seconds, and only while Purrdo is open. " +
+                    if (settings.photos.size > 1) "Copies stay on your phone, inside Purrdo."
+                    else "Pick several and they can take turns. Copies stay on your phone, inside Purrdo.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -121,7 +127,7 @@ private fun AddTile(modifier: Modifier, onAdd: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-        Text("Add photos", style = MaterialTheme.typography.bodyMedium)
+        Text("Add photo\nor video", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
     }
 }
 
@@ -129,6 +135,7 @@ private fun AddTile(modifier: Modifier, onAdd: () -> Unit) {
 private fun PhotoTile(ref: PhotoRef, number: Int, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val context = LocalContext.current
     val image by produceState<ImageBitmap?>(null, ref.id) { value = BackdropPhoto.load(BackdropPhoto.file(context, ref.id), small = true) }
+    val video = remember(ref.id) { CoverVideo.file(context, ref.id).exists() }
     Box(
         modifier
             .aspectRatio(1f)
@@ -136,8 +143,14 @@ private fun PhotoTile(ref: PhotoRef, number: Int, on: Boolean, modifier: Modifie
             .clip(RoundedCornerShape(if (on) 13.dp else 18.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
-            .semantics { selected = on; contentDescription = "Photo $number" },
+            .semantics { selected = on; contentDescription = if (video) "Video $number" else "Photo $number" },
     ) {
         image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        if (video) Icon(
+            Icons.Filled.PlayArrow,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(3.dp),
+        )
     }
 }

@@ -8,7 +8,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -93,7 +96,10 @@ object BackdropPhoto {
     fun pendingFile(context: Context) = File(context.filesDir, "backdrop_new.jpg")
 
     /** Copies a picked photo into Purrdo, smaller and upright. Returns false if it can't be read. */
-    suspend fun importPending(context: Context, uri: Uri): Boolean = copyIn(context, uri, pendingFile(context))
+    suspend fun importPending(context: Context, uri: Uri): Boolean = copyIn(context, uri, pendingFile(context)).also {
+        // It takes the place of a video that was waiting.
+        if (it) CoverVideo.pendingFile(context).delete()
+    }
 
     /** Copies a picked photo straight in, for when several are picked at once. */
     suspend fun import(context: Context, uri: Uri, id: String): Boolean = copyIn(context, uri, file(context, id))
@@ -108,17 +114,30 @@ object BackdropPhoto {
         }.getOrDefault(false)
     }
 
-    /** Keeps the photo that was waiting, as [id]. */
+    /** Keeps the photo that was waiting, as [id], with its video if it has one. */
     fun commitPending(context: Context, id: String): Boolean {
         val pending = pendingFile(context)
         if (!pending.exists()) return false
         val target = file(context, id)
         target.parentFile?.mkdirs()
+        val video = CoverVideo.pendingFile(context)
+        if (video.exists()) {
+            val to = CoverVideo.file(context, id)
+            to.parentFile?.mkdirs()
+            if (!video.renameTo(to)) return false
+        }
         return pending.renameTo(target)
+    }
+
+    /** Deletes a photo, with its video if it has one. */
+    fun delete(context: Context, id: String) {
+        file(context, id).delete()
+        CoverVideo.file(context, id).delete()
     }
 
     fun dropPending(context: Context) {
         pendingFile(context).delete()
+        CoverVideo.pendingFile(context).delete()
     }
 
     private fun decode(context: Context, uri: Uri): Bitmap? {
@@ -148,8 +167,11 @@ object BackdropPhoto {
     }
 }
 
-/** The photo on show, with everything worked out from it once: a blurred copy, the app colour and the shade its title needs. */
-class PhotoLook(val ref: PhotoRef, val image: ImageBitmap, val blurred: ImageBitmap, val seed: Int, val shade: Float)
+/**
+ * The photo on show, with everything worked out from it once: a blurred copy, the app colour and the shade its title needs.
+ * For a video, [image] is its still.
+ */
+class PhotoLook(val ref: PhotoRef, val image: ImageBitmap, val blurred: ImageBitmap, val seed: Int, val shade: Float, val video: File? = null)
 
 /** [ready] is false only until the first photo has been read, so the app doesn't flash another look first. */
 class PhotoLoad(val ready: Boolean, val look: PhotoLook?)
@@ -168,7 +190,7 @@ fun rememberPhotoLook(ref: PhotoRef?, known: Boolean): State<PhotoLoad> {
                 withContext(Dispatchers.Default) {
                     val blurred = same?.blurred ?: softCopy(image)
                     val px = shownPixels(image, r)
-                    PhotoLook(r, image, blurred, seedFromPixels(px), shadeNeeded(px))
+                    PhotoLook(r, image, blurred, seedFromPixels(px), shadeNeeded(px), CoverVideo.file(context, r.id).takeIf { it.exists() })
                 }
             },
         )
@@ -244,12 +266,13 @@ private fun boxBlur(px: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
 }
 
 /** Draws a photo filling this area, placed as [ref] says. */
-fun DrawScope.drawPhoto(image: ImageBitmap, ref: PhotoRef) {
+fun DrawScope.drawPhoto(image: ImageBitmap, ref: PhotoRef, alpha: Float = 1f) {
     val f = framePhoto(image.width, image.height, size.width, size.height, ref.zoom, ref.x, ref.y)
     drawImage(
         image,
         dstOffset = IntOffset(f.left.roundToInt(), f.top.roundToInt()),
         dstSize = IntSize(f.width.roundToInt(), f.height.roundToInt()),
+        alpha = alpha,
         filterQuality = FilterQuality.Medium,
     )
 }
@@ -303,9 +326,10 @@ private var photoLayer = 1f
 /**
  * The picture at the top: your photo, one of Purrdo's drawings, or a glow in the app colour.
  * [slide] says whether a new photo slides in, because you asked for it with a tap, or fades in quietly by itself.
+ * A video plays only while [play] is true, and once it has settled in place.
  */
 @Composable
-fun HeaderPicture(backdrop: Backdrop, look: PhotoLook?, blur: Float, modifier: Modifier = Modifier, slide: () -> Boolean = { false }) {
+fun HeaderPicture(backdrop: Backdrop, look: PhotoLook?, blur: Float, modifier: Modifier = Modifier, play: Boolean = true, slide: () -> Boolean = { false }) {
     val accent = MaterialTheme.colorScheme.primary
     // Counts the changes, so a photo that comes back mid-slide arrives like a new one instead of from where it was.
     val id = look?.ref?.id
@@ -319,7 +343,16 @@ fun HeaderPicture(backdrop: Backdrop, look: PhotoLook?, blur: Float, modifier: M
         label = "headerPicture",
         modifier = modifier,
     ) { (l, _) ->
-        Canvas(Modifier.fillMaxSize().then(if (l != null && blur > 0.01f && canBlur) Modifier.blur((36f * blur).dp) else Modifier)) {
+        val soft = if (l != null && blur > 0.01f && canBlur) Modifier.blur((36f * blur).dp) else Modifier
+        if (l?.video != null) {
+            val settled = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
+            val player = remember(l.video) { CoverPlayer(l.video) }
+            val still by animateFloatAsState(if (player.showing) 0f else 1f, tween(300), label = "coverStill")
+            Box(Modifier.fillMaxSize().then(soft)) {
+                CoverVideoLayer(player, l.ref, l.image.width, l.image.height, play && settled)
+                Canvas(Modifier.fillMaxSize()) { if (still > 0f) drawPhoto(l.image, l.ref, still) }
+            }
+        } else Canvas(Modifier.fillMaxSize().then(soft)) {
             when {
                 l != null -> drawPhoto(l.image, l.ref)
                 backdrop == Backdrop.None || backdrop == Backdrop.Photo -> {
