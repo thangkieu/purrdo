@@ -1,9 +1,16 @@
 package com.thangkieu.tick.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -197,6 +205,10 @@ fun PhotoHeader(
     val moved by remember(state) { derivedStateOf { state.folded > 0.01f } }
     var cardHeight by remember { mutableFloatStateOf(0f) }
     val accent = glowOf(MaterialTheme.colorScheme.primary)
+    // The words fade in when the view changes. They don't move, so snow on the title stays in place.
+    val seen = remember { arrayOf(title) }
+    val words = remember(title) { Animatable(if (seen[0] == title) 1f else 0f).also { seen[0] = title } }
+    LaunchedEffect(words) { words.animateTo(1f, tween(360)) }
     Box(
         modifier
             .fillMaxWidth()
@@ -217,7 +229,7 @@ fun PhotoHeader(
             Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 22.dp, end = 20.dp, bottom = 18.dp)
-                .graphicsLayer { translationY = -gap * (1f - state.folded) + state.folded * 6.dp.toPx() },
+                .graphicsLayer { translationY = -gap * (1f - state.folded) + state.folded * 6.dp.toPx(); alpha = words.value },
         ) {
             var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
             // In the slim bar the words share their line with the buttons, so they shrink enough to clear them.
@@ -272,8 +284,22 @@ fun PhotoHeader(
 
 @Composable
 private fun NextCard(next: NextUp, accent: Color, modifier: Modifier) {
+    // The next task slides up into the place of the one before it.
+    AnimatedContent(
+        next,
+        modifier = modifier,
+        contentKey = { it.task.id },
+        transitionSpec = {
+            (slideInVertically(tween(340)) { it / 2 } + fadeIn(tween(340))) togetherWith (slideOutVertically(tween(260)) { -it / 2 } + fadeOut(tween(180)))
+        },
+        label = "nextUp",
+    ) { NextCardRow(it, accent) }
+}
+
+@Composable
+private fun NextCardRow(next: NextUp, accent: Color) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

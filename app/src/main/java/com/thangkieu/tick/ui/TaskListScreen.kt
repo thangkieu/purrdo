@@ -3,12 +3,12 @@
 package com.thangkieu.tick.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -17,10 +17,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +46,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -60,15 +59,14 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,9 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -93,7 +89,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +107,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -130,6 +129,14 @@ fun visibleTasks(all: List<TaskEntity>, filter: Filter, today: LocalDate, sort: 
     return sortOpen(shown.filter { !it.done }, sort) to shown.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
 }
 
+/** Where a view sits along the bar; a single list is one step further than the lists. */
+private fun tabOrder(f: Filter): Int = when (f) {
+    Filter.Today -> 0
+    Filter.Upcoming -> 1
+    Filter.All -> 2
+    is Filter.InList -> 3
+}
+
 @Composable
 fun TaskListScreen(
     tasks: List<TaskEntity>,
@@ -139,7 +146,8 @@ fun TaskListScreen(
     sharedScope: SharedTransitionScope,
     visibilityScope: AnimatedVisibilityScope,
     onFilter: (Filter) -> Unit,
-    onToggle: (TaskEntity) -> Unit,
+    /** Answers whether the tap counted. */
+    onToggle: (TaskEntity) -> Boolean,
     onDelete: (TaskEntity) -> Unit,
     onOpen: (TaskEntity) -> Unit,
     onNewTask: () -> Unit,
@@ -151,6 +159,8 @@ fun TaskListScreen(
     onShowCompleted: (Boolean) -> Unit,
     onColours: () -> Unit,
     onPhotos: () -> Unit,
+    /** A tap on the photo itself; null when it does nothing. */
+    onPhotoTap: (() -> Unit)?,
     /** A tap on a date with nothing on it yet. */
     onNewTaskOn: (LocalDate) -> Unit,
     header: HeaderState,
@@ -163,7 +173,11 @@ fun TaskListScreen(
     onSort: () -> Unit = {},
 ) {
     val today = LocalDate.now()
-    val (open, done) = remember(tasks, filter, today, sortMode) { visibleTasks(tasks, filter, today, sortMode) }
+    // A task you finish stays put for a moment, ticked and struck through, before it leaves its place.
+    val leaving = remember { mutableStateMapOf<Long, TaskEntity>() }
+    val still = animationsRemoved()
+    val left = leaving.toMap()
+    val (open, done) = remember(tasks, left, filter, today, sortMode) { visibleTasks(tasks.map { left[it.id] ?: it }, filter, today, sortMode) }
     val groups = remember(open, today, sortMode, groupByDate, filter) {
         if (!groupByDate) emptyList()
         else groupOpen(open, today, sortMode).let { g ->
@@ -172,6 +186,15 @@ fun TaskListScreen(
         }
     }
     val scope = rememberCoroutineScope()
+    val finish: (TaskEntity) -> Unit = { t ->
+        if (t.id !in leaving && onToggle(t) && !t.done && !still) {
+            leaving[t.id] = t
+            scope.launch { delay(520); leaving.remove(t.id) }
+        }
+    }
+    // The one row showing its Delete button.
+    var deleteOpen by remember(filter) { mutableStateOf<Long?>(null) }
+    BackHandler(enabled = deleteOpen != null) { deleteOpen = null }
     val listsById = remember(lists) { lists.associateBy { it.id } }
     val doneOpen = showCompleted
     var confirmDelete by remember { mutableStateOf<ListEntity?>(null) }
@@ -226,14 +249,14 @@ fun TaskListScreen(
         if (f == filter) scope.launch { list.animateScrollToItem(0) } else { header.hold(); onFilter(f) }
     }
     BackHandler(enabled = filter is Filter.InList) { go(Filter.All) }
-    val slide = remember { Animatable(0f) }
-    var shownFilter by remember { mutableStateOf(filter) }
-    LaunchedEffect(filter) {
-        if (filter == shownFilter) return@LaunchedEffect
-        shownFilter = filter
-        slide.snapTo(1f)
-        slide.animateTo(0f, tween(300))
+    // A new view comes in from the side its tab is on.
+    val shownTab = remember { intArrayOf(tabOrder(filter)) }
+    val slide = remember(filter) {
+        val from = tabOrder(filter).compareTo(shownTab[0])
+        shownTab[0] = tabOrder(filter)
+        Animatable(from.toFloat())
     }
+    LaunchedEffect(slide) { slide.animateTo(0f, tween(320, easing = FastOutSlowInEasing)) }
 
     // Upcoming: which date each row belongs to, so the strip can follow the list and the list the strip.
     val days = remember(open, today, upcoming) { if (upcoming) stripDays(open.mapNotNull { it.dueDate }, today.toEpochDay()) else emptyList() }
@@ -247,7 +270,7 @@ fun TaskListScreen(
     // Rows in order, after the empty item that folds the header.
     val rowDays = remember(open, groups) { if (groups.isEmpty()) open.map { it.dueDate } else groups.flatMap { g -> listOf(g.tasks.first().dueDate) + g.tasks.map { it.dueDate } } }
     var tapped by remember(filter) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) tapped = null } }
+    LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) { tapped = null; deleteOpen = null } } }
     val reading by remember(list, dayOfRow) {
         derivedStateOf {
             val info = list.layoutInfo
@@ -273,15 +296,15 @@ fun TaskListScreen(
         is Filter.InList -> lists.firstOrNull { it.id == filter.id }?.name ?: "List"
     }
     Box(Modifier.fillMaxSize()) {
-        val changePhoto by rememberUpdatedState(onPhotos)
+        val changePhoto by rememberUpdatedState(onPhotoTap)
         val pinnedAtRest = with(density) { (header.bar + header.underBar).toDp() }
         LazyColumn(
             state = list,
             modifier = Modifier
                 .fillMaxSize()
                 // A tap on the open photo changes it. It is caught here, not on the header, so dragging the photo still scrolls.
-                .pointerInput(header) { detectTapGestures { if (header.folded <= 0.4f && it.y < header.photoBottom) changePhoto() } }
-                .graphicsLayer { translationX = slide.value * 24.dp.toPx() }
+                .pointerInput(header) { detectTapGestures { if (header.folded <= 0.4f && it.y < header.photoBottom) changePhoto?.invoke() } }
+                .graphicsLayer { translationX = slide.value * 40.dp.toPx(); alpha = 1f - abs(slide.value) }
                 // Rows disappear under the edge of the photo, so the picture never shows through them.
                 .drawWithContent { clipRect(top = header.pinnedBottom) { this@drawWithContent.drawContent() } },
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pinnedAtRest, bottom = 104.dp + navBar),
@@ -307,10 +330,15 @@ fun TaskListScreen(
                     animateIn = firstOpen && !t.done,
                     sharedScope = sharedScope,
                     visibilityScope = visibilityScope,
-                    onToggle = onToggle,
+                    ticked = t.id in left,
+                    deleteOpen = deleteOpen == t.id,
+                    onDeleteOpen = { show -> if (show) deleteOpen = t.id else if (deleteOpen == t.id) deleteOpen = null },
+                    onSwipeStart = { if (deleteOpen != t.id) deleteOpen = null },
+                    onToggle = finish,
                     onDelete = onDelete,
                     askBeforeDelete = askBeforeDelete,
-                    onOpen = onOpen,
+                    // While a Delete button shows, a tap on a task only puts it away.
+                    onOpen = { if (deleteOpen != null) deleteOpen = null else onOpen(it) },
                 )
             }
             if (groups.isEmpty()) {
@@ -418,14 +446,18 @@ private fun ListTiles(lists: List<ListEntity>, tasks: List<TaskEntity>, onList: 
         (lists + null).chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { l ->
+                    val touch = remember { MutableInteractionSource() }
                     Column(
                         Modifier
                             .weight(1f)
+                            .pressScale(touch, 0.97f)
                             .fillMaxHeight()
                             .clip(shape)
                             .background(scheme.panel().let { if (l == null) it.copy(alpha = it.alpha * 0.5f) else it })
                             .border(1.dp, scheme.panelEdge(), shape)
                             .combinedClickable(
+                                interactionSource = touch,
+                                indication = ripple(),
                                 onLongClickLabel = if (l == null) null else "Edit list",
                                 onLongClick = if (l == null) null else ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); onEdit(l) }),
                             ) { if (l == null) onNewList() else onList(l.id) }
@@ -443,7 +475,7 @@ private fun ListTiles(lists: List<ListEntity>, tasks: List<TaskEntity>, onList: 
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ListMark(l, size = 12.dp)
                                 Text(l.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Text(waiting.size.toString(), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
+                                RollingCount(waiting.size, MaterialTheme.typography.titleLarge, scheme.onSurface)
                             }
                             Text(waiting.firstOrNull()?.title ?: "Empty", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -503,7 +535,7 @@ private fun GroupHeading(group: TaskGroup, modifier: Modifier = Modifier) {
         Text(name, style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold), color = main, modifier = Modifier.semantics { heading() })
         if (date.isNotEmpty()) Text(date, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
-        Text(group.tasks.size.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RollingCount(group.tasks.size, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -519,53 +551,33 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
     animateIn: Boolean,
     sharedScope: SharedTransitionScope,
     visibilityScope: AnimatedVisibilityScope,
+    /** Just finished, and about to leave this place. */
+    ticked: Boolean,
+    deleteOpen: Boolean,
+    onDeleteOpen: (Boolean) -> Unit,
+    onSwipeStart: () -> Unit,
     onToggle: (TaskEntity) -> Unit,
     onDelete: (TaskEntity) -> Unit,
     askBeforeDelete: Boolean,
     onOpen: (TaskEntity) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val askFirst by rememberUpdatedState(askBeforeDelete)
-    val state = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggle(task)
-                    false
-                }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDelete(task)
-                    // When Tick asks first, the row slides back and the dialog decides.
-                    !askFirst
-                }
-                SwipeToDismissBoxValue.Settled -> true
-            }
-        },
-        positionalThreshold = { it * 0.35f },
-    )
-    // First open: each row rises a little after the one above it.
-    val enter = remember { Animatable(if (animateIn) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (enter.value < 1f) {
-            delay(40L * index.coerceAtMost(8))
-            enter.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
-        }
-    }
-    SwipeToDismissBox(
-        state = state,
+    SwipeActions(
+        open = deleteOpen,
+        onOpenChange = onDeleteOpen,
+        onDragStart = onSwipeStart,
+        onFinish = { onToggle(task) },
+        onDelete = { onDelete(task) },
+        leavesOnDelete = !askBeforeDelete,
+        shape = part.shape,
         modifier = Modifier
             .animateItem(
                 fadeInSpec = tween(220),
                 placementSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
                 fadeOutSpec = tween(160),
             )
-            .graphicsLayer {
-                alpha = enter.value
-                translationY = (1f - enter.value) * 24.dp.toPx()
-            },
-        backgroundContent = { SwipeBackground(state.dismissDirection, state.progress, part) { runCatching { state.requireOffset() }.getOrDefault(0f) } },
+            // First open: each row rises a little after the one above it.
+            .riseIn(index.coerceAtMost(8), play = animateIn),
     ) {
         with(sharedScope) {
             TaskRow(
@@ -575,48 +587,20 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
                 showDay = showDay,
                 part = part,
                 today = today,
+                ticked = ticked,
                 onToggle = {
-                    if (!task.done) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (!task.done && !ticked) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onToggle(task)
                 },
                 onOpen = { onOpen(task) },
-                modifier = Modifier.sharedBounds(
-                    rememberSharedContentState(key = "task-${task.id}"),
-                    animatedVisibilityScope = visibilityScope,
-                    resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SwipeBackground(direction: SwipeToDismissBoxValue, progress: Float, part: PanelPart, offset: () -> Float) {
-    val finishing = direction == SwipeToDismissBoxValue.StartToEnd
-    val bg by animateColorAsState(
-        when (direction) {
-            SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primary
-            SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.error
-            SwipeToDismissBoxValue.Settled -> Color.Transparent
-        },
-        tween(150),
-        label = "swipeBg",
-    )
-    val iconScale by animateFloatAsState(if (progress > 0.35f) 1.15f else 0.8f, spring(dampingRatio = 0.45f), label = "swipeIcon")
-    Box(
-        // Only the part the row has uncovered is painted, because the row itself is see-through.
-        Modifier.fillMaxSize().clip(part.shape).drawBehind {
-            val x = offset()
-            if (x > 0f) drawRect(bg, size = Size(x, size.height)) else if (x < 0f) drawRect(bg, Offset(size.width + x, 0f), Size(-x, size.height))
-        }.padding(horizontal = 24.dp),
-        contentAlignment = if (finishing) Alignment.CenterStart else Alignment.CenterEnd,
-    ) {
-        if (direction != SwipeToDismissBoxValue.Settled) {
-            Icon(
-                if (finishing) Icons.Filled.Check else Icons.Filled.Delete,
-                contentDescription = null,
-                tint = if (finishing) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
-                modifier = Modifier.scale(iconScale),
+                modifier = Modifier
+                    .sharedBounds(
+                        rememberSharedContentState(key = "task-${task.id}"),
+                        animatedVisibilityScope = visibilityScope,
+                        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
+                    )
+                    // Swiping isn't possible with a screen reader, so it offers the same thing in its menu.
+                    .semantics { customActions = listOf(CustomAccessibilityAction("Delete") { onDelete(task); true }) },
             )
         }
     }
@@ -631,6 +615,7 @@ private fun TaskRow(
     showDay: Boolean,
     part: PanelPart,
     today: LocalDate,
+    ticked: Boolean,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
@@ -654,7 +639,7 @@ private fun TaskRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CheckCircle(
-                checked = task.done,
+                checked = task.done || ticked,
                 onToggle = onToggle,
                 label = task.title,
                 ring = if (task.priority > 0 && !task.done) Priority.color(task.priority) else null,
@@ -662,7 +647,7 @@ private fun TaskRow(
             Column(Modifier.weight(1f).padding(start = 5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 StrikeText(
                     text = task.title,
-                    struck = task.done,
+                    struck = task.done || ticked,
                     style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium),
                     color = scheme.onSurface,
                     mutedColor = scheme.onSurfaceVariant,
@@ -735,7 +720,7 @@ private fun CompletedHeader(count: Int, open: Boolean, onToggle: () -> Unit, mod
                 )
                 Spacer(Modifier.width(4.dp))
                 Text("Completed · ", style = MaterialTheme.typography.labelLarge)
-                AnimatedContent(count, label = "doneCount") { Text("$it", style = MaterialTheme.typography.labelLarge) }
+                RollingCount(count, MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -765,10 +750,10 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
             .padding(start = 24.dp, end = 24.dp, top = 38.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PlayCat(Modifier.width(190.dp).aspectRatio(840f / 649f))
+        PlayCat(Modifier.riseIn().width(190.dp).aspectRatio(840f / 649f))
         Spacer(Modifier.height(8.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface, textAlign = TextAlign.Center)
+        Text(title, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.riseIn(2))
         Spacer(Modifier.height(6.dp))
-        Text(line, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Text(line, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.riseIn(3))
     }
 }

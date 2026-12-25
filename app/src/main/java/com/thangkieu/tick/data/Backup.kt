@@ -65,6 +65,7 @@ object BackupFormat {
                     .put("photoDim", s.dim.toDouble())
                     .put("blur", s.blur.toDouble())
                     .put("photoChange", s.photoChange.name)
+                    .put("photoTap", s.photoTap.name)
                     .put("matchPhoto", s.matchPhoto)
                     .put("falling", s.falling.name)
                     .put("pileUp", s.pileUp)
@@ -117,6 +118,7 @@ object BackupFormat {
                 dim = o.optDouble("photoDim", 0.0).toFloat(),
                 blur = o.optDouble("blur", 0.0).toFloat(),
                 photoChange = PhotoChange.from(o.optString("photoChange")),
+                photoTap = PhotoTap.from(o.optString("photoTap")),
                 matchPhoto = o.optBoolean("matchPhoto", true),
                 falling = FallingEffect.from(o.optString("falling")),
                 pileUp = o.optBoolean("pileUp", false),

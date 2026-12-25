@@ -13,6 +13,7 @@ import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.FallingEffect
 import com.thangkieu.tick.data.PhotoChange
 import com.thangkieu.tick.data.PhotoRef
+import com.thangkieu.tick.data.PhotoTap
 import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.SortMode
 import com.thangkieu.tick.data.ListEntity
@@ -117,6 +118,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setMatchPhoto(on: Boolean) = viewModelScope.launch { repo.settingsStore.setMatchPhoto(on) }
 
     fun setPhotoChange(mode: PhotoChange) = viewModelScope.launch { repo.settingsStore.setPhotoChange(mode, System.currentTimeMillis()) }
+
+    fun setPhotoTap(tap: PhotoTap) = viewModelScope.launch { repo.settingsStore.setPhotoTap(tap) }
+
+    fun showNextPhoto() = viewModelScope.launch { repo.settingsStore.showNextPhoto(System.currentTimeMillis()) }
 
     fun addPhotos(added: List<PhotoRef>) = viewModelScope.launch { repo.settingsStore.addPhotos(added, System.currentTimeMillis()) }
 
