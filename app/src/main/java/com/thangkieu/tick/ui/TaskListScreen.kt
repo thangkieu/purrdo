@@ -18,10 +18,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +66,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,7 +90,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -103,7 +98,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thangkieu.tick.data.ListEntity
@@ -115,7 +109,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -143,23 +136,6 @@ private fun tabOrder(f: Filter): Int = when (f) {
     Filter.Upcoming -> 1
     Filter.All -> 2
     is Filter.InList -> 3
-}
-
-/** The view one [step] along the bar (1 or -1), or null at its ends. From a single list the way back is to the lists. */
-fun tabBeside(f: Filter, step: Int): Filter? = when (tabOrder(f) + step) {
-    0 -> Filter.Today
-    1 -> Filter.Upcoming
-    2 -> Filter.All
-    else -> null
-}.takeIf { it != f }
-
-/** Which way a sideways swipe over the page goes when let go: 1 to the next tab, -1 to the one before, 0 to stay. */
-fun tabSwipeEnd(offset: Float, velocity: Float, width: Float, flick: Float): Int {
-    val way = if (offset < 0f) 1 else -1
-    // Both measured in the direction the page was pulled, so a swipe turned back at the end stays.
-    val far = abs(offset)
-    val speed = -way * velocity
-    return if (far > 0f && (speed > flick || (far > width * 0.3f && speed > -flick))) way else 0
 }
 
 @Composable
@@ -283,29 +259,6 @@ fun TaskListScreen(
     }
     LaunchedEffect(slide) { slide.animateTo(0f, tween(320, easing = FastOutSlowInEasing)) }
 
-    // A sideways swipe over anything but a task pulls the page along and goes to the tab on that side.
-    // Tasks keep their own swipe, because a row takes the drag before the page sees it.
-    val pull = remember(filter) { Animatable(0f) }
-    var pulled by remember { mutableFloatStateOf(0f) }
-    val pageWidth = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
-    val flick = with(density) { 500.dp.toPx() }
-    val mirror = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
-    val drag = rememberDraggableState { delta ->
-        pulled += delta
-        val beside = tabBeside(filter, if (pulled < 0f) mirror else -mirror)
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { pull.snapTo(if (beside != null) pulled else pulled * 0.15f) }
-    }
-    val swipeTabs = Modifier.draggable(
-        drag,
-        Orientation.Horizontal,
-        onDragStarted = { deleteOpen = null; pull.stop(); pulled = pull.value },
-        onDragStopped = { velocity ->
-            val step = tabSwipeEnd(pulled, velocity, pageWidth, flick) * mirror
-            val beside = if (step != 0) tabBeside(filter, step) else null
-            if (beside != null) go(beside) else scope.launch { pull.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow)) }
-        },
-    )
-
     // Upcoming: which date each row belongs to, so the strip can follow the list and the list the strip.
     val days = remember(open, today, upcoming) { if (upcoming) stripDays(open.mapNotNull { it.dueDate }, today.toEpochDay()) else emptyList() }
     val dayOfRow = remember(open, groups, upcoming) {
@@ -344,133 +297,127 @@ fun TaskListScreen(
         is Filter.InList -> lists.firstOrNull { it.id == filter.id }?.name ?: "List"
     }
     Box(Modifier.fillMaxSize()) {
-        // The floating bar stays outside, so sliding a finger off the mic can't change tabs.
-        Box(Modifier.fillMaxSize().then(swipeTabs)) {
-            val changePhoto by rememberUpdatedState(onPhotoTap)
-            val pinnedAtRest = with(density) { (header.bar + header.underBar).toDp() }
-            LazyColumn(
-                state = list,
-                modifier = Modifier
-                    .fillMaxSize()
-                    // A tap on the open photo changes it. It is caught here, not on the header, so dragging the photo still scrolls.
-                    .pointerInput(header) { detectTapGestures { if (header.folded <= 0.4f && it.y < header.photoBottom) changePhoto?.invoke() } }
-                    .graphicsLayer {
-                        translationX = slide.value * 40.dp.toPx() + pull.value
-                        alpha = ((1f - abs(slide.value)) * (1f - abs(pull.value) / pageWidth)).coerceIn(0f, 1f)
-                    }
-                    // Rows disappear under the edge of the photo, so the picture never shows through them.
-                    .drawWithContent { clipRect(top = header.pinnedBottom) { this@drawWithContent.drawContent() } },
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pinnedAtRest, bottom = 104.dp + navBar),
-            ) {
-                item(key = "fold", contentType = "fold") { Spacer(Modifier.height(with(density) { header.range.toDp() })) }
-                if (filter == Filter.All) {
-                    item(key = "lists", contentType = "lists") { ListTiles(lists, tasks, { go(Filter.InList(it)) }, onEditList, onNewList, Modifier.animateItem()) }
-                }
-                if (open.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(doneCount = done.size, filter = filter, modifier = Modifier.animateItem())
-                    }
-                }
-                val row: @Composable androidx.compose.foundation.lazy.LazyItemScope.(Int, TaskEntity, PanelPart, Boolean) -> Unit = { index, t, part, showDay ->
-                    SwipeRow(
-                        task = t,
-                        list = t.listId?.let { listsById[it] },
-                        showList = filter !is Filter.InList,
-                        showDay = showDay,
-                        part = part,
-                        today = today,
-                        index = index,
-                        animateIn = firstOpen && !t.done,
-                        sharedScope = sharedScope,
-                        visibilityScope = visibilityScope,
-                        ticked = t.id in left,
-                        deleteOpen = deleteOpen == t.id,
-                        onDeleteOpen = { show -> if (show) deleteOpen = t.id else if (deleteOpen == t.id) deleteOpen = null },
-                        onSwipeStart = { if (deleteOpen != t.id) deleteOpen = null },
-                        onToggle = finish,
-                        onDelete = onDelete,
-                        askBeforeDelete = askBeforeDelete,
-                        // While a Delete button shows, a tap on a task only puts it away.
-                        onOpen = { if (deleteOpen != null) deleteOpen = null else onOpen(it) },
-                    )
-                }
-                if (groups.isEmpty()) {
-                    if (open.isNotEmpty()) item(key = "top-gap") { Spacer(Modifier.height(18.dp)) }
-                    taskItems(open) { i, t, part -> row(i, t, part, filter != Filter.Today) }
-                } else {
-                    var start = 0
-                    groups.forEach { g ->
-                        item(key = "group-${g.key}", contentType = "group") {
-                            GroupHeading(g, modifier = Modifier.animateItem())
-                        }
-                        // Under a day's own heading only the time is left to say.
-                        val showDay = g.kind != GroupKind.Day && g.kind != GroupKind.Today
-                        taskItems(g.tasks, offset = start) { i, t, part -> row(i, t, part, showDay) }
-                        start += g.tasks.size
-                    }
-                }
-                if (done.isNotEmpty()) {
-                    item(key = "done-header") {
-                        CompletedHeader(done.size, doneOpen, { onShowCompleted(!doneOpen) }, Modifier.animateItem())
-                    }
-                    if (doneOpen) taskItems(done) { i, t, part -> row(i, t, part, filter != Filter.Today) }
+        val changePhoto by rememberUpdatedState(onPhotoTap)
+        val pinnedAtRest = with(density) { (header.bar + header.underBar).toDp() }
+        LazyColumn(
+            state = list,
+            modifier = Modifier
+                .fillMaxSize()
+                // A tap on the open photo changes it. It is caught here, not on the header, so dragging the photo still scrolls.
+                .pointerInput(header) { detectTapGestures { if (header.folded <= 0.4f && it.y < header.photoBottom) changePhoto?.invoke() } }
+                .graphicsLayer { translationX = slide.value * 40.dp.toPx(); alpha = 1f - abs(slide.value) }
+                // Rows disappear under the edge of the photo, so the picture never shows through them.
+                .drawWithContent { clipRect(top = header.pinnedBottom) { this@drawWithContent.drawContent() } },
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = pinnedAtRest, bottom = 104.dp + navBar),
+        ) {
+            item(key = "fold", contentType = "fold") { Spacer(Modifier.height(with(density) { header.range.toDp() })) }
+            if (filter == Filter.All) {
+                item(key = "lists", contentType = "lists") { ListTiles(lists, tasks, { go(Filter.InList(it)) }, onEditList, onNewList, Modifier.animateItem()) }
+            }
+            if (open.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState(doneCount = done.size, filter = filter, modifier = Modifier.animateItem())
                 }
             }
-
-            if (upcoming) {
-                DayStrip(
-                    folded = { header.folded },
-                    days = days,
-                    counts = remember(open) { open.mapNotNull { it.dueDate }.groupingBy { it }.eachCount() },
-                    current = tapped ?: reading,
-                    onDay = { day ->
-                        val at = rowDays.indexOf(day)
-                        if (at < 0) onNewTaskOn(LocalDate.ofEpochDay(day))
-                        else {
-                            tapped = day
-                            // One empty item folds the header; without headings there is also a small gap.
-                            scope.launch { list.animateScrollToItem(at + if (groups.isEmpty()) 2 else 1) }
-                        }
-                    },
-                    modifier = Modifier.graphicsLayer { translationY = header.photoBottom },
+            val row: @Composable androidx.compose.foundation.lazy.LazyItemScope.(Int, TaskEntity, PanelPart, Boolean) -> Unit = { index, t, part, showDay ->
+                SwipeRow(
+                    task = t,
+                    list = t.listId?.let { listsById[it] },
+                    showList = filter !is Filter.InList,
+                    showDay = showDay,
+                    part = part,
+                    today = today,
+                    index = index,
+                    animateIn = firstOpen && !t.done,
+                    sharedScope = sharedScope,
+                    visibilityScope = visibilityScope,
+                    ticked = t.id in left,
+                    deleteOpen = deleteOpen == t.id,
+                    onDeleteOpen = { show -> if (show) deleteOpen = t.id else if (deleteOpen == t.id) deleteOpen = null },
+                    onSwipeStart = { if (deleteOpen != t.id) deleteOpen = null },
+                    onToggle = finish,
+                    onDelete = onDelete,
+                    askBeforeDelete = askBeforeDelete,
+                    // While a Delete button shows, a tap on a task only puts it away.
+                    onOpen = { if (deleteOpen != null) deleteOpen = null else onOpen(it) },
                 )
             }
-            PhotoHeader(
-                state = header,
-                statusBar = statusBar,
-                title = title,
-                line = today.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) + " \u00B7 " +
-                    if (open.isEmpty() && done.isNotEmpty()) "all done" else "${open.size} to do",
-                next = next,
-                onNext = onOpen,
-                done = todayDone.size,
-                total = todayOpen.size + todayDone.size,
-                onBack = if (filter is Filter.InList) ({ go(Filter.All) }) else null,
-            ) {
-                if (filter is Filter.InList) {
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        PhotoButton(Icons.Filled.MoreVert, "List options") { menu = true }
-                        TickMenu(menu, { menu = false }) {
-                            MenuRow(
-                                "Edit list",
-                                leading = { Icon(Icons.Filled.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
-                                onClick = { menu = false; listsById[filter.id]?.let(onEditList) },
-                            )
-                            MenuRow(
-                                "Delete list",
-                                color = MaterialTheme.colorScheme.error,
-                                leading = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp)) },
-                                onClick = { menu = false; confirmDelete = lists.firstOrNull { it.id == filter.id } },
-                            )
-                        }
+            if (groups.isEmpty()) {
+                if (open.isNotEmpty()) item(key = "top-gap") { Spacer(Modifier.height(18.dp)) }
+                taskItems(open) { i, t, part -> row(i, t, part, filter != Filter.Today) }
+            } else {
+                var start = 0
+                groups.forEach { g ->
+                    item(key = "group-${g.key}", contentType = "group") {
+                        GroupHeading(g, modifier = Modifier.animateItem())
                     }
-                } else {
-                    PhotoButton(TickIcons.Picture, "Photos", onPhotos)
+                    // Under a day's own heading only the time is left to say.
+                    val showDay = g.kind != GroupKind.Day && g.kind != GroupKind.Today
+                    taskItems(g.tasks, offset = start) { i, t, part -> row(i, t, part, showDay) }
+                    start += g.tasks.size
                 }
-                PhotoButton(TickIcons.Sort, "Sort", onSort)
-                PhotoButton(TickIcons.Tune, "Settings", onColours)
             }
+            if (done.isNotEmpty()) {
+                item(key = "done-header") {
+                    CompletedHeader(done.size, doneOpen, { onShowCompleted(!doneOpen) }, Modifier.animateItem())
+                }
+                if (doneOpen) taskItems(done) { i, t, part -> row(i, t, part, filter != Filter.Today) }
+            }
+        }
+
+        if (upcoming) {
+            DayStrip(
+                folded = { header.folded },
+                days = days,
+                counts = remember(open) { open.mapNotNull { it.dueDate }.groupingBy { it }.eachCount() },
+                current = tapped ?: reading,
+                onDay = { day ->
+                    val at = rowDays.indexOf(day)
+                    if (at < 0) onNewTaskOn(LocalDate.ofEpochDay(day))
+                    else {
+                        tapped = day
+                        // One empty item folds the header; without headings there is also a small gap.
+                        scope.launch { list.animateScrollToItem(at + if (groups.isEmpty()) 2 else 1) }
+                    }
+                },
+                modifier = Modifier.graphicsLayer { translationY = header.photoBottom },
+            )
+        }
+        PhotoHeader(
+            state = header,
+            statusBar = statusBar,
+            title = title,
+            line = today.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) + " \u00B7 " +
+                if (open.isEmpty() && done.isNotEmpty()) "all done" else "${open.size} to do",
+            next = next,
+            onNext = onOpen,
+            done = todayDone.size,
+            total = todayOpen.size + todayDone.size,
+            onBack = if (filter is Filter.InList) ({ go(Filter.All) }) else null,
+        ) {
+            if (filter is Filter.InList) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    PhotoButton(Icons.Filled.MoreVert, "List options") { menu = true }
+                    TickMenu(menu, { menu = false }) {
+                        MenuRow(
+                            "Edit list",
+                            leading = { Icon(Icons.Filled.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
+                            onClick = { menu = false; listsById[filter.id]?.let(onEditList) },
+                        )
+                        MenuRow(
+                            "Delete list",
+                            color = MaterialTheme.colorScheme.error,
+                            leading = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp)) },
+                            onClick = { menu = false; confirmDelete = lists.firstOrNull { it.id == filter.id } },
+                        )
+                    }
+                }
+            } else {
+                PhotoButton(TickIcons.Picture, "Photos", onPhotos)
+            }
+            PhotoButton(TickIcons.Sort, "Sort", onSort)
+            PhotoButton(TickIcons.Tune, "Settings", onColours)
         }
 
         // The page darkens towards the floating bar, so rows fade out behind it.
@@ -486,8 +433,7 @@ fun TaskListScreen(
                     actionColor = MaterialTheme.colorScheme.primary,
                 )
             }
-            // The patch behind the tabs moves with the finger, except between a list and the lists, which share a tab.
-            Dock(filter, go, onNewTask, pulled = { if (filter is Filter.InList) 0f else -mirror * pull.value / pageWidth }) { HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd) }
+            Dock(filter, go, onNewTask) { HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd) }
         }
     }
 }
