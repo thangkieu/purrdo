@@ -57,15 +57,15 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
- * "Let it pile up": snow, petals, packets and the rest settle on three spots only (the list title, New task and
- * the voice button) and a shake knocks them off. Nothing here runs unless the switch is on.
+ * "Let it pile up": snow, petals, packets and the rest settle on two spots only (the list title and
+ * the add button) and a shake knocks them off. Nothing here runs unless the switch is on.
  */
 
 /** Where each spot sits on screen and the shape of its top edge. */
 @Stable
 class PileAnchors {
     /** [sky]: for each pixel column of [rect], how far down its first solid pixel is (NaN = empty). */
-    internal class Spot(val owner: Any, val rect: Rect, val sky: FloatArray, val narrow: Boolean, val light: Boolean)
+    internal class Spot(val owner: Any, val rect: Rect, val sky: FloatArray, val narrow: Boolean)
     internal val spots = mutableStateMapOf<String, Spot>()
 }
 
@@ -74,10 +74,9 @@ val LocalPileAnchors = staticCompositionLocalOf<PileAnchors?> { null }
 /**
  * Marks this element as a place things can pile up. Does nothing while the switch is off.
  * Give [text] for a Text, so things rest on the tops of its letters; otherwise the element is
- * taken as a rounded rectangle with [corner]. [light] is for a pale surface, where snow needs a
- * little more shading to stand out.
+ * taken as a rounded rectangle with [corner].
  */
-fun Modifier.pileAnchor(key: String, corner: Dp = 0.dp, light: Boolean = false, text: TextLayoutResult? = null): Modifier = composed {
+fun Modifier.pileAnchor(key: String, corner: Dp = 0.dp, text: TextLayoutResult? = null): Modifier = composed {
     val anchors = LocalPileAnchors.current ?: return@composed this
     val owner = remember { Any() }
     var at by remember { mutableStateOf<Rect?>(null) }
@@ -95,7 +94,7 @@ fun Modifier.pileAnchor(key: String, corner: Dp = 0.dp, light: Boolean = false, 
     }
     val rect = at
     SideEffect {
-        if (rect != null && sky != null) anchors.spots[key] = PileAnchors.Spot(owner, rect, sky, narrow = text != null, light = light)
+        if (rect != null && sky != null) anchors.spots[key] = PileAnchors.Spot(owner, rect, sky, narrow = text != null)
     }
     this.onGloballyPositioned {
         val r = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat()))
@@ -178,13 +177,13 @@ private fun OnShake(onShake: () -> Unit) {
 /** How full the piles get, and the most pieces on a spot (snow is a layer, not pieces). */
 private const val SECONDS_TO_FULL = 120f
 private fun maxPieces(effect: FallingEffect, key: String): Int = when (effect) {
-    FallingEffect.Leaves -> when (key) { "title" -> 3; "voice" -> 1; else -> 4 }
-    FallingEffect.Blossoms, FallingEffect.Mai -> when (key) { "title" -> 4; "voice" -> 2; else -> 6 }
-    FallingEffect.RedPackets -> when (key) { "title" -> 3; "voice" -> 1; else -> 3 }
-    FallingEffect.LionDance -> when (key) { "title" -> 2; "voice" -> 1; else -> 2 }
+    FallingEffect.Leaves -> if (key == "title") 3 else 4
+    FallingEffect.Blossoms, FallingEffect.Mai -> if (key == "title") 4 else 6
+    FallingEffect.RedPackets -> 3
+    FallingEffect.LionDance -> 2
     FallingEffect.Snow, FallingEffect.Off -> 0
 }
-private fun snowMax(key: String): Dp = when (key) { "title" -> 6.5.dp; "voice" -> 10.dp; else -> 12.dp }
+private fun snowMax(key: String): Dp = if (key == "title") 6.5.dp else 12.dp
 
 /** What a spot looks like at one fill level, kept until the fill or the spot changes. */
 private class Drawn(
@@ -280,7 +279,7 @@ private fun DrawScope.build(effect: FallingEffect, key: String, spot: PileAnchor
     return when (effect) {
         FallingEffect.Snow -> {
             val thick = PileShape.snowThickness(spot.sky, fill, snowMax(key).toPx(), dp, key.hashCode(), spot.narrow)
-            val (img, top) = snowImage(spot.sky, thick, dp, strong = spot.light || spot.narrow, rim = !dark) ?: (null to 0f)
+            val (img, top) = snowImage(spot.sky, thick, dp, strong = spot.narrow, rim = !dark) ?: (null to 0f)
             Drawn(spot, step, thick, img, top, emptyList())
         }
         FallingEffect.Off -> Drawn(spot, step, null, null, 0f, emptyList())

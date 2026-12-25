@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -104,13 +105,14 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     var photos by rememberSaveable { mutableStateOf(false) }
     var newTaskDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingStamp by rememberSaveable { mutableStateOf(0L) }
-    // What you said while holding the mic; the review screen shows while this is set.
+    // What you said while holding the add button; the review screen shows while this is set.
     var rambleText by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val speech = remember { Speech(context) }
     DisposableEffect(Unit) { onDispose { speech.release() } }
     var heard by remember { mutableStateOf("") }
     var finishing by remember { mutableStateOf(false) }
+    var micHints by rememberSaveable { mutableIntStateOf(MIC_HINTS) }
     var pressedAt by remember { mutableStateOf(0L) }
     var lastRamble by remember { mutableStateOf("") }
 
@@ -123,14 +125,14 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         if (!finishing) return
         finishing = false
         if (heard.isNotBlank()) { lastRamble = heard.trim(); rambleText = lastRamble }
-        else note("I didn't catch anything. Hold the mic while you talk.")
+        else note("I didn't catch anything. Hold + while you talk.")
     }
     speech.onText = { heard = it }
     speech.onFinal = { finishHold() }
     speech.onProblem = { finishing = false; note(it) }
 
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        note(if (granted) "Ready. Hold the mic while you talk." else "Allow the microphone in Settings to talk to Purrdo.")
+        note(if (granted) "Ready. Hold + while you talk." else "Allow the microphone in Settings to talk to Purrdo.")
     }
 
     fun holdStart(): Boolean {
@@ -149,7 +151,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         if (!speech.listening) return
         if (System.currentTimeMillis() - pressedAt < 400) {
             speech.release()
-            note("Hold the mic while you talk, then let go.")
+            note("Hold + while you talk, then let go.")
             return
         }
         finishing = true
@@ -384,10 +386,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             showCompleted = s.showCompleted,
                             onShowCompleted = vm::setShowCompleted,
                             onColours = { colours = true },
-                            micListening = speech.listening,
-                            micLevel = speech.level,
-                            onHoldStart = ::holdStart,
-                            onHoldEnd = ::holdEnd,
+                            mic = MicState(speech.listening, speech.level, micHints, { micHints-- }, ::holdStart, ::holdEnd),
                             sortMode = s.sortMode,
                             groupByDate = s.groupByDate,
                             onSort = { sorting = true },

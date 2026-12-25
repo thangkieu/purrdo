@@ -603,7 +603,7 @@ fun ColourSheet(
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(pileTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "$what on the title, the + button and the voice button. Shake your phone to knock ${if (settings.falling == FallingEffect.Snow) "it" else "them"} off. Uses more battery, so it stays off until you turn it on.",
+                            "$what on the title and the + button. Shake your phone to knock ${if (settings.falling == FallingEffect.Snow) "it" else "them"} off. Uses more battery, so it stays off until you turn it on.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
