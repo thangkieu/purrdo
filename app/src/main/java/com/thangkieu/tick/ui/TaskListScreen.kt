@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -85,6 +86,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -267,11 +269,14 @@ fun TaskListScreen(
         is Filter.InList -> lists.firstOrNull { it.id == filter.id }?.name ?: "List"
     }
     Box(Modifier.fillMaxSize()) {
+        val changePhoto by rememberUpdatedState(onPhotos)
         val pinnedAtRest = with(density) { (header.bar + header.underBar).toDp() }
         LazyColumn(
             state = list,
             modifier = Modifier
                 .fillMaxSize()
+                // A tap on the open photo changes it. It is caught here, not on the header, so dragging the photo still scrolls.
+                .pointerInput(header) { detectTapGestures { if (header.folded <= 0.4f && it.y < header.photoBottom) changePhoto() } }
                 .graphicsLayer { translationX = slide.value * 24.dp.toPx() }
                 // Rows disappear under the edge of the photo, so the picture never shows through them.
                 .drawWithContent { clipRect(top = header.pinnedBottom) { this@drawWithContent.drawContent() } },
