@@ -56,8 +56,10 @@ class TickRepository private constructor(private val context: Context) {
         edited()
     }
 
-    suspend fun update(task: TaskEntity) {
-        if (save(task)) edited()
+    /** Saves what you changed between [was] and [now], on top of whatever the task is by now. */
+    suspend fun edit(was: TaskEntity, now: TaskEntity) {
+        val saved = db.withTransaction { dao.task(now.id)?.let { save(it.withEdits(was, now)) } ?: false }
+        if (saved) edited()
     }
 
     /** Saves a changed task with a new time on it. False when nothing changed, or the task is gone. */

@@ -111,14 +111,21 @@ private fun SubtaskRow(subtask: SubtaskEntity, onRename: (String) -> Unit, onTic
     val focus = LocalFocusManager.current
     var text by remember { mutableStateOf(subtask.title) }
     var focused by remember { mutableStateOf(false) }
-    val saved by rememberUpdatedState(subtask.title)
+    // The words as last read or saved. Only when the field differs from them did you change something.
+    var saved by remember { mutableStateOf(subtask.title) }
     val rename by rememberUpdatedState(onRename)
     fun save() {
         val title = text.trim()
-        if (title.isNotEmpty() && title != saved) rename(title)
+        if (title.isNotEmpty() && title != saved) {
+            saved = title
+            rename(title)
+        }
     }
-    // Another phone may have reworded it. Don't take the words away while you're typing.
-    LaunchedEffect(subtask.title) { if (!focused) text = subtask.title }
+    // Another phone may have reworded it. Show that, unless you're changing the words yourself.
+    LaunchedEffect(subtask.title) {
+        if (text == saved) text = subtask.title
+        saved = subtask.title
+    }
     LaunchedEffect(text) { delay(350); save() }
     DisposableEffect(Unit) { onDispose { save() } }
 

@@ -305,7 +305,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             val r = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) {
                 if (moved != null) {
-                    vm.update(moved.before)
+                    vm.edit(was = moved.after, now = moved.before)
                     vm.setSubtasksDone(moved.cleared, true)
                 } else vm.setDone(t.id, false)
             }
@@ -404,7 +404,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             sharedScope = this@SharedTransitionLayout,
                             visibilityScope = this@AnimatedContent,
                             onBack = { openId = null },
-                            onSave = { vm.update(it) },
+                            onSave = { was, now -> vm.edit(was, now) },
                             onToggle = { toggle(it) },
                             onAdvance = { vm.setDone(it.id, true) },
                             onDelete = { requestDelete(it, fromDetail = true) },
