@@ -93,6 +93,8 @@ dependencies {
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.play.services.auth)
     implementation(libs.work.runtime)
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

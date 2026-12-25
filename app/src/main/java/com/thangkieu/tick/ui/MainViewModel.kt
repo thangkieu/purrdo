@@ -147,7 +147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removePhoto(id: String) = viewModelScope.launch {
         repo.settingsStore.removePhoto(id)
-        withContext(Dispatchers.IO) { BackdropPhoto.file(app, id).delete() }
+        withContext(Dispatchers.IO) { BackdropPhoto.delete(app, id) }
     }
 
     private var leftAt: Long? = null

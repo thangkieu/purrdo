@@ -65,6 +65,8 @@ fun AdjustPhotoScreen(
     onChooseAnother: () -> Unit,
     onCancel: () -> Unit,
     onUse: (PhotoRef, dim: Float, blur: Float) -> Unit,
+    /** True when [photo] is the still of a video. */
+    video: Boolean = false,
 ) {
     BackHandler(onBack = onCancel)
     var ref by remember(photo) { mutableStateOf(initial) }
@@ -78,7 +80,7 @@ fun AdjustPhotoScreen(
     Column(Modifier.fillMaxSize().background(shade)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
-            Text("Place your photo", style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
+            Text(if (video) "Place your video" else "Place your photo", style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
             TextButton(onClick = onChooseAnother) { Text("Choose another", color = glowOf(MaterialTheme.colorScheme.primary)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,7 +136,7 @@ fun AdjustPhotoScreen(
                     onClick = { onUse(ref, dim, blur) },
                     enabled = photo != null,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) { Text("Use this photo") }
+                ) { Text(if (video) "Use this video" else "Use this photo") }
             }
         }
     }

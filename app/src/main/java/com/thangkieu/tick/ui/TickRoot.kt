@@ -13,11 +13,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.scaleIn
@@ -26,7 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.PhotoTap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -169,37 +174,78 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         if (launch != null) onLaunchHandled()
     }
 
-    // One photo goes to the placing screen first; several are added at once and can be placed later.
+    // What you just picked, as addresses. Kept while a video is made ready, so turning the phone starts that again instead of losing it.
+    var picked by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    // How far the video being made ready is, or null when there is none.
+    var preparing by remember { mutableStateOf<Float?>(null) }
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Photos.MAX)) { uris ->
-        if (uris.size == 1) scope.launch {
-            if (BackdropPhoto.importPending(context, uris[0])) {
-                pendingStamp = System.currentTimeMillis()
-                colours = false
-                photos = false
-                adjustingNew = true
-                adjusting = true
+        if (uris.isNotEmpty()) picked = ArrayList(uris.map { it.toString() })
+    }
+    // One photo or video goes to the placing screen first; several are added at once and can be placed later.
+    LaunchedEffect(picked) {
+        val uris = picked.map { Uri.parse(it) }
+        if (uris.isEmpty()) return@LaunchedEffect
+        try {
+            if (uris.size == 1) {
+                val video = CoverVideo.isVideo(context, uris[0])
+                if (video) preparing = 0f
+                val taken = when {
+                    video -> CoverVideo.importPending(context, uris[0]) { preparing = it }
+                    BackdropPhoto.importPending(context, uris[0]) -> CoverVideo.Taken.Whole
+                    else -> CoverVideo.Taken.Failed
+                }
+                if (taken != CoverVideo.Taken.Failed) {
+                    pendingStamp = System.currentTimeMillis()
+                    colours = false
+                    photos = false
+                    adjustingNew = true
+                    adjusting = true
+                    if (taken == CoverVideo.Taken.Trimmed) toastNow(context, "Purrdo kept the first ${CoverVideo.MAX_SECONDS} seconds")
+                } else {
+                    toastNow(context, "Purrdo couldn't open that ${if (video) "video" else "photo"}. Try another one.")
+                }
             } else {
-                note("Purrdo couldn't open that photo. Try another one.")
+                val room = Photos.MAX - vm.settings.filterNotNull().first().photos.size
+                val stamp = System.currentTimeMillis()
+                val tried = mutableListOf<String>()
+                val added = mutableListOf<PhotoRef>()
+                var trimmed = false
+                try {
+                    uris.take(room).forEachIndexed { i, uri ->
+                        val id = (stamp + i).toString()
+                        tried += id
+                        val ok = if (CoverVideo.isVideo(context, uri)) {
+                            preparing = 0f
+                            val taken = CoverVideo.import(context, uri, id) { preparing = it }
+                            if (taken == CoverVideo.Taken.Trimmed) trimmed = true
+                            taken != CoverVideo.Taken.Failed
+                        } else {
+                            preparing = null
+                            BackdropPhoto.import(context, uri, id)
+                        }
+                        if (ok) added += PhotoRef(id)
+                    }
+                } catch (e: CancellationException) {
+                    tried.forEach { BackdropPhoto.delete(context, it) }
+                    throw e
+                }
+                vm.addPhotos(added)
+                colours = false
+                photos = added.isNotEmpty()
+                when {
+                    uris.size > room -> toastNow(context, "Purrdo keeps up to ${Photos.MAX} photos and videos, so some were left out")
+                    added.size < uris.size -> toastNow(context, "Purrdo couldn't open some of those")
+                    trimmed -> toastNow(context, "Purrdo kept the first ${CoverVideo.MAX_SECONDS} seconds of longer videos")
+                }
             }
-        } else if (uris.isNotEmpty()) scope.launch {
-            val room = Photos.MAX - (settings?.photos?.size ?: 0)
-            val stamp = System.currentTimeMillis()
-            val added = uris.take(room).mapIndexedNotNull { i, uri ->
-                val id = (stamp + i).toString()
-                if (BackdropPhoto.import(context, uri, id)) PhotoRef(id) else null
-            }
-            vm.addPhotos(added)
-            colours = false
-            photos = added.isNotEmpty()
-            when {
-                uris.size > room -> toastNow(context, "Purrdo keeps up to ${Photos.MAX} photos, so some were left out")
-                added.size < uris.size -> toastNow(context, "Purrdo couldn't open some of those photos")
-            }
+        } finally {
+            preparing = null
         }
+        picked = arrayListOf()
     }
     fun choosePhoto() {
-        if ((settings?.photos?.size ?: 0) >= Photos.MAX) { toastNow(context, "Purrdo keeps up to ${Photos.MAX} photos. Remove one first."); return }
-        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        if ((settings?.photos?.size ?: 0) >= Photos.MAX) { toastNow(context, "Purrdo keeps up to ${Photos.MAX} photos and videos. Remove one first."); return }
+        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
 
     // Backups: a file you save anywhere, a file you open to restore, a folder for the weekly copy.
@@ -284,6 +330,8 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         value = if (adjustingNew && pendingStamp != 0L) BackdropPhoto.load(BackdropPhoto.pendingFile(context)) else null
     }
 
+    val pendingIsVideo = remember(pendingStamp) { CoverVideo.pendingFile(context).exists() }
+
     val s = settings ?: return
     val all = tasks ?: return
     if (!photo.ready) return
@@ -351,7 +399,11 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
       CompositionLocalProvider(LocalPileAnchors provides (if (piling) pileAnchors else null)) {
         Box(Modifier.fillMaxSize()) {
             Ground(s.backdrop, look, dark)
-            HeaderPhotoLayer(header, s.backdrop, look, s.dim, s.blur, slide = { android.os.SystemClock.uptimeMillis() - photoTappedAt[0] < 3000 })
+            HeaderPhotoLayer(
+                header, s.backdrop, look, s.dim, s.blur,
+                covered = adjusting || rambleText != null || all.any { it.id == openId },
+                slide = { android.os.SystemClock.uptimeMillis() - photoTappedAt[0] < 3000 },
+            )
             FallingLayer(s.falling)
             SharedTransitionLayout {
                 val open = openId?.let { id -> all.firstOrNull { it.id == id } }
@@ -461,6 +513,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                     initial = if (isNew) PhotoRef(pendingStamp.toString()) else look?.ref ?: PhotoRef(Photos.FIRST_ID),
                     initialDim = s.dim,
                     initialBlur = s.blur,
+                    video = if (isNew) pendingIsVideo else look?.video != null,
                     onChooseAnother = ::choosePhoto,
                     onCancel = {
                         adjusting = false
@@ -469,7 +522,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                     onUse = { ref, dim, blur ->
                         if (!isNew) vm.placePhoto(ref)
                         else if (BackdropPhoto.commitPending(context, ref.id)) vm.addPhotos(listOf(ref))
-                        else note("Purrdo couldn't save that photo. Try again.")
+                        else note("Purrdo couldn't save that ${if (pendingIsVideo) "video" else "photo"}. Try again.")
                         vm.setDim(dim)
                         vm.setBlur(blur)
                         adjusting = false
@@ -558,6 +611,20 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onPlace = { photos = false; adjustingNew = false; adjusting = true },
                 onRemove = { id -> if (s.photos.size == 1) photos = false; vm.removePhoto(id) },
                 onChange = { vm.setPhotoChange(it) },
+            )
+        }
+        preparing?.let { progress ->
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Getting your video ready") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Text("Purrdo is making a small copy without sound, so it plays without using much battery.")
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { picked = arrayListOf() }) { Text("Cancel") } },
             )
         }
         if (sorting) {
