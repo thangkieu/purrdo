@@ -330,6 +330,8 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     val dark = s.isDark(isSystemInDarkTheme())
     val falling = s.falling != FallingEffect.Off
     val pileAnchors = remember { PileAnchors() }
+    // When you last tapped for the next photo. It slides in once it's read, while the hourly or daily change fades.
+    val photoTappedAt = remember { longArrayOf(Long.MIN_VALUE / 2) }
     val piling = falling && s.pileUp
     TickTheme(s, photoSeed = look?.seed) {
       // White status bar icons over the picture at the top; the pages without it follow the theme.
@@ -340,7 +342,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
       CompositionLocalProvider(LocalPileAnchors provides (if (piling) pileAnchors else null)) {
         Box(Modifier.fillMaxSize()) {
             Ground(s.backdrop, look, dark)
-            HeaderPhotoLayer(header, s.backdrop, look, s.dim, s.blur)
+            HeaderPhotoLayer(header, s.backdrop, look, s.dim, s.blur, slide = { android.os.SystemClock.uptimeMillis() - photoTappedAt[0] < 3000 })
             FallingLayer(s.falling, dark)
             SharedTransitionLayout {
                 val open = openId?.let { id -> all.firstOrNull { it.id == id } }
@@ -367,7 +369,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onPhotos = { if (s.photos.isEmpty()) choosePhoto() else photos = true },
                             onPhotoTap = when {
                                 s.photoTap == PhotoTap.Nothing && s.backdrop == Backdrop.Photo -> null
-                                s.photoTap == PhotoTap.Next && s.backdrop == Backdrop.Photo && s.photos.size > 1 -> ({ vm.showNextPhoto(); Unit })
+                                s.photoTap == PhotoTap.Next && s.backdrop == Backdrop.Photo && s.photos.size > 1 -> ({ photoTappedAt[0] = android.os.SystemClock.uptimeMillis(); vm.showNextPhoto(); Unit })
                                 s.photos.isEmpty() -> ::choosePhoto
                                 else -> ({ photos = true })
                             },

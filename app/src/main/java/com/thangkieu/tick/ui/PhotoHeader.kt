@@ -113,12 +113,12 @@ class HeaderState {
 
 /** The picture itself, on its own layer under everything else so falling snow or petals pass in front of it. */
 @Composable
-fun HeaderPhotoLayer(state: HeaderState, backdrop: Backdrop, look: PhotoLook?, dim: Float, blur: Float) {
+fun HeaderPhotoLayer(state: HeaderState, backdrop: Backdrop, look: PhotoLook?, dim: Float, blur: Float, slide: () -> Boolean = { false }) {
     if (state.tall <= 0f) return
     val shade = shadeOf(MaterialTheme.colorScheme.primary)
     val need = look?.shade ?: 0.45f
     PictureWithShade(state.tall, { state.tall - state.photoBottom }, { state.folded }, need, dim, shade) {
-        HeaderPicture(backdrop, look, blur)
+        HeaderPicture(backdrop, look, blur, slide = slide)
     }
 }
 
