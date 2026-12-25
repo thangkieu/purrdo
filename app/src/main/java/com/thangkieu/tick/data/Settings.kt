@@ -60,7 +60,10 @@ enum class FallingEffect(val label: String) {
     Off("Off"),
     Snow("Snow"),
     Leaves("Leaves"),
-    Blossoms("Blossoms");
+    Blossoms("Blossoms"),
+    Mai("Mai blossom"),
+    RedPackets("Red packets"),
+    LionDance("Lion dance");
 
     companion object {
         fun from(name: String?): FallingEffect = entries.firstOrNull { it.name == name } ?: Off

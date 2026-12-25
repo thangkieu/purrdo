@@ -343,7 +343,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         Box(Modifier.fillMaxSize()) {
             Ground(s.backdrop, look, dark)
             HeaderPhotoLayer(header, s.backdrop, look, s.dim, s.blur, slide = { android.os.SystemClock.uptimeMillis() - photoTappedAt[0] < 3000 })
-            FallingLayer(s.falling, dark)
+            FallingLayer(s.falling)
             SharedTransitionLayout {
                 val open = openId?.let { id -> all.firstOrNull { it.id == id } }
                 AnimatedContent(

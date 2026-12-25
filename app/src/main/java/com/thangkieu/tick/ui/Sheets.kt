@@ -542,38 +542,44 @@ fun ColourSheet(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Falling effect")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FallingEffect.entries.forEach { e ->
-                    val on = settings.falling == e
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                                .border(
-                                    if (on) 2.dp else 1.dp,
-                                    if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    RoundedCornerShape(14.dp),
+            // Two rows: seven choices don't fit on one.
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FallingEffect.entries.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { e ->
+                            val on = settings.falling == e
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                        .border(
+                                            if (on) 2.dp else 1.dp,
+                                            if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            RoundedCornerShape(14.dp),
+                                        )
+                                        .clickable { onFalling(e) }
+                                        .semantics { selected = on },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    FallingIcon(
+                                        e,
+                                        tint = if (e == FallingEffect.Off) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                                Text(
+                                    e.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
-                                .clickable { onFalling(e) }
-                                .semantics { selected = on },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            FallingIcon(
-                                e,
-                                tint = if (e == FallingEffect.Off) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            }
                         }
-                        Text(
-                            e.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -586,13 +592,16 @@ fun ColourSheet(
                 val (pileTitle, what) = when (settings.falling) {
                     FallingEffect.Leaves -> "Let leaves settle" to "Leaves settle"
                     FallingEffect.Blossoms -> "Let petals settle" to "Petals settle"
+                    FallingEffect.Mai -> "Let mai blossoms settle" to "Mai blossoms settle"
+                    FallingEffect.RedPackets -> "Let red packets settle" to "Red packets settle"
+                    FallingEffect.LionDance -> "Let lions settle" to "Lions and drums settle"
                     else -> "Let it pile up" to "Snow settles"
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(pileTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "$what on the title, the + button and the voice button. Shake your phone to knock it off. Uses more battery, so it stays off until you turn it on.",
+                            "$what on the title, the + button and the voice button. Shake your phone to knock ${if (settings.falling == FallingEffect.Snow) "it" else "them"} off. Uses more battery, so it stays off until you turn it on.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

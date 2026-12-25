@@ -75,14 +75,21 @@ object PileShape {
         return out
     }
 
-    /** One leaf or petal lying on a shape: column, tilt in degrees, colour index. */
-    data class Piece(val x: Int, val degrees: Float, val color: Int)
+    /** One thing lying on a shape: column, tilt in degrees, which picture it is. */
+    data class Piece(val x: Int, val degrees: Float, val image: Int)
+
+    /** The same tilt without being upside down, for things with a right way up such as a lion's head. */
+    fun uprightTilt(degrees: Float): Float = when {
+        degrees > 90f -> degrees - 180f
+        degrees < -90f -> degrees + 180f
+        else -> degrees
+    }
 
     /**
      * Where up to [max] pieces lie, in the order they arrive. Spacing is loose and uneven, and each
      * one tilts to match the surface under it.
      */
-    fun pieces(sky: FloatArray, max: Int, dp: Float, seed: Int, colors: Int): List<Piece> {
+    fun pieces(sky: FloatArray, max: Int, dp: Float, seed: Int, kinds: Int): List<Piece> {
         val k = max(1, (1.5f * dp).roundToInt())
         val flat = ArrayList<Int>()
         for (c in k until sky.size - k) {
@@ -99,7 +106,7 @@ object PileShape {
             val x = flat.minByOrNull { abs(it - target) }!!
             val slope = Math.toDegrees(atan2((sky[x + k] - sky[x - k]).toDouble(), (2 * k).toDouble())).toFloat()
             val tilt = slope + (rnd.nextFloat() * 32f - 16f) + if (rnd.nextBoolean()) 180f else 0f
-            Piece(x, tilt, rnd.nextInt(colors))
+            Piece(x, tilt, rnd.nextInt(kinds))
         }
     }
 

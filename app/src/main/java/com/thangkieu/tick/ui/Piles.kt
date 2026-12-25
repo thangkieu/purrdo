@@ -38,6 +38,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -56,7 +57,7 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
- * "Let it pile up": snow, leaves or petals settle on three spots only (the list title, New task and
+ * "Let it pile up": snow, petals, packets and the rest settle on three spots only (the list title, New task and
  * the voice button) and a shake knocks them off. Nothing here runs unless the switch is on.
  */
 
@@ -174,12 +175,14 @@ private fun OnShake(onShake: () -> Unit) {
     }
 }
 
-/** How full the piles get, and the most leaves or petals on a spot. */
+/** How full the piles get, and the most pieces on a spot (snow is a layer, not pieces). */
 private const val SECONDS_TO_FULL = 120f
 private fun maxPieces(effect: FallingEffect, key: String): Int = when (effect) {
     FallingEffect.Leaves -> when (key) { "title" -> 3; "voice" -> 1; else -> 4 }
-    FallingEffect.Blossoms -> when (key) { "title" -> 4; "voice" -> 2; else -> 6 }
-    else -> 0
+    FallingEffect.Blossoms, FallingEffect.Mai -> when (key) { "title" -> 4; "voice" -> 2; else -> 6 }
+    FallingEffect.RedPackets -> when (key) { "title" -> 3; "voice" -> 1; else -> 3 }
+    FallingEffect.LionDance -> when (key) { "title" -> 2; "voice" -> 1; else -> 2 }
+    FallingEffect.Snow, FallingEffect.Off -> 0
 }
 private fun snowMax(key: String): Dp = when (key) { "title" -> 6.5.dp; "voice" -> 10.dp; else -> 12.dp }
 
@@ -194,7 +197,7 @@ private class Drawn(
 )
 
 /** One thing knocked off by a shake: where it started, in root pixels. */
-private class Loose(val at: Offset, val size: Float, val color: Int)
+private class Loose(val at: Offset, val size: Float, val image: Int)
 
 /** What was on the spots at the moment of a shake, so it can tumble off. */
 private class Drop(val loose: List<Loose>)
@@ -215,6 +218,13 @@ fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifi
     val view = LocalView.current
     val density = LocalDensity.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val res = LocalContext.current.resources
+    // Pictures at their resting size. Snow has none: it's painted as a layer.
+    val images = remember(effect, density) {
+        val art = effect.art
+        if (art == null || art.restDp == 0f) emptyList()
+        else art.images.mapIndexed { i, id -> fallingBitmap(res, id, with(density) { (art.restDp * art.scale[i]).dp.toPx() }.roundToInt()) }
+    }
 
     LaunchedEffect(effect, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -248,7 +258,7 @@ fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifi
     Canvas(modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         val d = drop
         if (d != null) {
-            drawFalling(effect, d, dropT, origin)
+            drawFalling(effect, images, d, dropT, origin)
             return@Canvas
         }
         if (fill <= 0f) return@Canvas
@@ -260,7 +270,7 @@ fun PileLayer(effect: FallingEffect, anchors: PileAnchors, dark: Boolean, modifi
             val at = spot.rect.topLeft - origin
             val img = p.image
             if (img != null) drawImage(img, Offset(at.x, at.y + p.imageTop))
-            if (p.pieces.isNotEmpty()) drawPieces(effect, at, spot.sky, p.pieces, (fill * maxPieces(effect, key) + 0.15f).toInt())
+            if (p.pieces.isNotEmpty()) drawPieces(effect, images, at, spot.sky, p.pieces, (fill * maxPieces(effect, key) + 0.15f).toInt())
         }
     }
 }
@@ -273,11 +283,11 @@ private fun DrawScope.build(effect: FallingEffect, key: String, spot: PileAnchor
             val (img, top) = snowImage(spot.sky, thick, dp, strong = spot.light || spot.narrow, rim = !dark) ?: (null to 0f)
             Drawn(spot, step, thick, img, top, emptyList())
         }
-        FallingEffect.Leaves, FallingEffect.Blossoms -> {
-            val colors = if (effect == FallingEffect.Leaves) leafColors.size else blossomColors.size
-            Drawn(spot, step, null, null, 0f, PileShape.pieces(spot.sky, maxPieces(effect, key), dp, key.hashCode() * 7 + effect.ordinal, colors))
-        }
         FallingEffect.Off -> Drawn(spot, step, null, null, 0f, emptyList())
+        else -> {
+            val kinds = effect.art?.images?.size ?: 0
+            Drawn(spot, step, null, null, 0f, PileShape.pieces(spot.sky, maxPieces(effect, key), dp, key.hashCode() * 7 + effect.ordinal, kinds))
+        }
     }
 }
 
@@ -338,17 +348,19 @@ private fun snowImage(sky: FloatArray, thick: FloatArray, dp: Float, strong: Boo
     return bmp.asImageBitmap() to top.toFloat()
 }
 
-/** Leaves or petals lying on a spot, each with a soft shadow, tilted to the surface under it. */
-private fun DrawScope.drawPieces(effect: FallingEffect, at: Offset, sky: FloatArray, pieces: List<PileShape.Piece>, count: Int) {
-    val leaf = effect == FallingEffect.Leaves
-    val len = (if (leaf) 12.dp else 9.dp).toPx()
-    val shape = if (leaf) leafPath(len) else petalPath(len)
-    val colors = if (leaf) leafColors else blossomColors
+private val shadowTint = ColorFilter.tint(Color.Black)
+
+/** Pieces lying on a spot, each with a soft shadow, tilted to the surface under it. */
+private fun DrawScope.drawPieces(effect: FallingEffect, images: List<ImageBitmap>, at: Offset, sky: FloatArray, pieces: List<PileShape.Piece>, count: Int) {
+    val art = effect.art ?: return
+    if (images.isEmpty()) return
     val shadow = Offset(0.8.dp.toPx(), 1.1.dp.toPx())
     for (p in pieces.take(count)) {
-        val pos = Offset(at.x + p.x, at.y + sky[p.x] - len * 0.16f)
-        drawRotated(shape, pos + shadow, p.degrees, Color.Black.copy(alpha = 0.27f))
-        drawRotated(shape, pos, p.degrees, colors[p.color % colors.size])
+        val img = images[p.image % images.size]
+        val turn = if (art.upright) PileShape.uprightTilt(p.degrees) else p.degrees
+        val pos = Offset(at.x + p.x, at.y + sky[p.x] - img.height * art.restLift)
+        drawPicture(img, pos + shadow, turn, alpha = 0.27f, filter = shadowTint)
+        drawPicture(img, pos, turn)
     }
 }
 
@@ -371,18 +383,18 @@ private fun loosen(effect: FallingEffect, drawn: Map<String, Drawn>, dp: Float):
                     out += Loose(Offset(r.left + c, r.top + sky[c] - thick[c] / 2f), thick[c].coerceAtLeast(2f * dp), 0)
                 }
             }
-            FallingEffect.Leaves, FallingEffect.Blossoms -> {
-                val count = p.step / 100f * maxPieces(effect, key) + 0.15f
-                for (piece in p.pieces.take(count.toInt())) out += Loose(Offset(r.left + piece.x, r.top + sky[piece.x]), 0f, piece.color)
-            }
             FallingEffect.Off -> {}
+            else -> {
+                val count = p.step / 100f * maxPieces(effect, key) + 0.15f
+                for (piece in p.pieces.take(count.toInt())) out += Loose(Offset(r.left + piece.x, r.top + sky[piece.x]), 0f, piece.image)
+            }
         }
     }
     return out
 }
 
 /** What falls off after a shake, [t] seconds in. */
-private fun DrawScope.drawFalling(effect: FallingEffect, d: Drop, t: Float, origin: Offset) {
+private fun DrawScope.drawFalling(effect: FallingEffect, images: List<ImageBitmap>, d: Drop, t: Float, origin: Offset) {
     val gravity = 1400.dp.toPx()
     val fade = 1f - ((t - 0.8f) / 0.5f).coerceIn(0f, 1f)
     if (fade <= 0f) return
@@ -397,19 +409,16 @@ private fun DrawScope.drawFalling(effect: FallingEffect, d: Drop, t: Float, orig
             drawCircle(Color(0xFFDCE8F0).copy(alpha = 0.95f * fade), r, at + Offset(0f, r * 0.25f))
             drawCircle(Color.White.copy(alpha = 0.97f * fade), r * 0.9f, at)
         }
-        FallingEffect.Leaves, FallingEffect.Blossoms -> {
-            val leaf = effect == FallingEffect.Leaves
-            val len = (if (leaf) 12.dp else 9.dp).toPx()
-            val shape = if (leaf) leafPath(len) else petalPath(len)
-            val colors = if (leaf) leafColors else blossomColors
+        FallingEffect.Off -> {}
+        else -> {
+            if (images.isEmpty()) return
             for (l in d.loose) {
                 // Blown sideways and up a little, then they drift down slower than snow.
                 val vx = (if (rnd.nextBoolean()) 1 else -1) * (80f + rnd.nextFloat() * 140f).dp.toPx()
                 val vy = -(60f + rnd.nextFloat() * 120f).dp.toPx()
                 val at = l.at - origin + Offset(vx * t, vy * t + 0.5f * gravity * 0.45f * t * t)
-                drawRotated(shape, at, t * (300f + rnd.nextFloat() * 300f), colors[l.color % colors.size].copy(alpha = fade))
+                drawPicture(images[l.image % images.size], at, t * (300f + rnd.nextFloat() * 300f), alpha = fade)
             }
         }
-        FallingEffect.Off -> {}
     }
 }
