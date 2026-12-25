@@ -36,7 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -119,7 +121,7 @@ private fun SubtaskRow(subtask: SubtaskEntity, onRename: (String) -> Unit, onTic
     LaunchedEffect(text) { delay(350); save() }
     DisposableEffect(Unit) { onDispose { save() } }
 
-    Row(Modifier.heightIn(min = 46.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.heightIn(min = 48.dp).padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
             CheckCircle(checked = subtask.done, onToggle = onTick, label = subtask.title, size = 22.dp, modifier = Modifier.requiredSize(44.dp))
         }
@@ -137,13 +139,15 @@ private fun SubtaskRow(subtask: SubtaskEntity, onRename: (String) -> Unit, onTic
             modifier = Modifier
                 .weight(1f)
                 .padding(vertical = 11.dp)
+                .semantics { customActions = listOf(CustomAccessibilityAction("Remove subtask") { onDelete(); true }) }
                 .onFocusChanged {
                     // Leaving it empty keeps the old words; the cross is what removes it.
                     if (focused && !it.isFocused) { if (text.isBlank()) text = saved else save() }
                     focused = it.isFocused
                 },
         )
-        IconButton(onClick = onDelete) {
+        // The cross shows only on the subtask you're in, so the list stays quiet.
+        if (focused) IconButton(onClick = onDelete) {
             Icon(Icons.Filled.Close, contentDescription = "Remove subtask ${subtask.title}", modifier = Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
         }
     }

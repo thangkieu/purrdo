@@ -353,7 +353,7 @@ fun Label(text: String) {
 }
 
 @Composable
-fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
+fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onRemove: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
     DatePickerDialog(
         onDismissRequest = onDismiss,
@@ -363,12 +363,12 @@ fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) ->
                 if (ms != null) onPick(Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()) else onDismiss()
             }) { Text("OK") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { DialogDismiss(onDismiss, onRemove) },
     ) { DatePicker(state) }
 }
 
 @Composable
-fun TimeDialog(initialMinute: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+fun TimeDialog(initialMinute: Int, onDismiss: () -> Unit, onRemove: (() -> Unit)? = null, onPick: (Int) -> Unit) {
     val context = LocalContext.current
     val state = rememberTimePickerState(
         initialHour = initialMinute / 60,
@@ -378,9 +378,18 @@ fun TimeDialog(initialMinute: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit)
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = { onPick(state.hour * 60 + state.minute) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { DialogDismiss(onDismiss, onRemove) },
         text = { TimePicker(state) },
     )
+}
+
+/** Cancel, with Remove before it when there is something to take away. */
+@Composable
+private fun DialogDismiss(onDismiss: () -> Unit, onRemove: (() -> Unit)?) {
+    Row {
+        if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = onDismiss) { Text("Cancel") }
+    }
 }
 
 /** Pick the app colour. The whole app eases into the new colour. */
