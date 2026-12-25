@@ -1,11 +1,6 @@
 package com.thangkieu.tick.ui
 
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,8 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import com.thangkieu.tick.data.TaskEntity
-import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.FallingEffect
+import com.thangkieu.tick.data.PhotoRef
+import com.thangkieu.tick.data.Photos
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -98,6 +98,8 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     // Fitting a photo: a newly picked one waits in a side file until you tap Use this background.
     var adjusting by rememberSaveable { mutableStateOf(false) }
     var adjustingNew by rememberSaveable { mutableStateOf(false) }
+    var photos by rememberSaveable { mutableStateOf(false) }
+    var newTaskDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingStamp by rememberSaveable { mutableStateOf(0L) }
     // What you said while holding the mic; the review screen shows while this is set.
     var rambleText by rememberSaveable { mutableStateOf<String?>(null) }
@@ -154,26 +156,45 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
 
     LaunchedEffect(launch) {
         when (launch) {
-            Launch.NewTask -> { openId = null; rambleText = null; newTask = true }
+            Launch.NewTask -> { openId = null; rambleText = null; newTaskDay = null; newTask = true }
             is Launch.OpenTask -> { rambleText = null; newTask = false; openId = launch.id }
             null -> {}
         }
         if (launch != null) onLaunchHandled()
     }
 
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            if (BackdropPhoto.importPending(context, uri)) {
+    // One photo goes to the placing screen first; several are added at once and can be placed later.
+    val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Photos.MAX)) { uris ->
+        if (uris.size == 1) scope.launch {
+            if (BackdropPhoto.importPending(context, uris[0])) {
                 pendingStamp = System.currentTimeMillis()
                 colours = false
+                photos = false
                 adjustingNew = true
                 adjusting = true
             } else {
                 note("Purrdo couldn't open that photo. Try another one.")
             }
+        } else if (uris.isNotEmpty()) scope.launch {
+            val room = Photos.MAX - (settings?.photos?.size ?: 0)
+            val stamp = System.currentTimeMillis()
+            val added = uris.take(room).mapIndexedNotNull { i, uri ->
+                val id = (stamp + i).toString()
+                if (BackdropPhoto.import(context, uri, id)) PhotoRef(id) else null
+            }
+            vm.addPhotos(added)
+            colours = false
+            photos = added.isNotEmpty()
+            when {
+                uris.size > room -> toastNow(context, "Purrdo keeps up to ${Photos.MAX} photos, so some were left out")
+                added.size < uris.size -> toastNow(context, "Purrdo couldn't open some of those photos")
+            }
         }
     }
-    fun choosePhoto() = pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    fun choosePhoto() {
+        if ((settings?.photos?.size ?: 0) >= Photos.MAX) { toastNow(context, "Purrdo keeps up to ${Photos.MAX} photos. Remove one first."); return }
+        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 
     // Backups: a file you save anywhere, a file you open to restore, a folder for the weekly copy.
     var pendingRestore by remember { mutableStateOf<com.thangkieu.tick.data.BackupData?>(null) }
@@ -184,7 +205,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         hasSafetyCopy = com.thangkieu.tick.data.BackupFiles.safetyFile(context).exists()
         if (vm.driveWeeklyIfDue()) note("Drive backup didn\u2019t go through")
     }
-    fun toast(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
+    fun toast(text: String) = toastNow(context, text)
 
     // Google Drive: each step gets a token first, showing Google's permission screen when it has to.
     var driveBusy by remember { mutableStateOf(false) }
@@ -243,15 +264,20 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         if (uri != null) scope.launch { toast(if (vm.startWeekly(uri)) "Weekly backup on. First copy saved." else "Purrdo couldn't use that folder. Try a folder on your phone.") }
     }
 
-    val savedPhoto by rememberBackdropPhoto(settings?.photoStamp ?: 0L)
-    val frost by rememberFrost(savedPhoto)
-    var bandBottom by remember { mutableIntStateOf(0) }
+    val photo by rememberPhotoLook(settings?.photo, known = settings != null)
+    val look = photo.look
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.watchPhotos() } }
+    // Each list keeps its own place, also while a task is open.
+    val header = remember { HeaderState() }
+    header.list = rememberSaveable(filter, saver = LazyListState.Saver) { LazyListState() }
     val pendingPhoto by produceState<ImageBitmap?>(null, pendingStamp, adjustingNew) {
         value = if (adjustingNew && pendingStamp != 0L) BackdropPhoto.load(BackdropPhoto.pendingFile(context)) else null
     }
 
     val s = settings ?: return
     val all = tasks ?: return
+    if (!photo.ready) return
 
     val tapGuard = remember { TapGuard() }
     fun toggle(t: TaskEntity) {
@@ -298,47 +324,20 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     }
 
     val dark = s.isDark(isSystemInDarkTheme())
-    val hasBackdrop = when (s.backdrop) {
-        Backdrop.None -> false
-        Backdrop.Photo -> savedPhoto != null
-        else -> true
-    }
-
     val falling = s.falling != FallingEffect.Off
     val pileAnchors = remember { PileAnchors() }
     val piling = falling && s.pileUp
-    TickTheme(s) {
-      val headerInk = rememberHeaderInk(s, dark, savedPhoto)
-      // Over your photo the status bar icons match the band at the top; the photo screen is dark, so white there.
+    TickTheme(s, photoSeed = look?.seed) {
+      // White status bar icons over the picture at the top; the pages without it follow the theme.
       TickRootStatusIcons(
-          whiteIcons = when {
-              adjusting -> true
-              openId == null && headerInk != null -> headerInk.darkTop
-              else -> null
-          },
+          whiteIcons = if (adjusting || (openId == null && rambleText == null)) true else null,
           onStatusIcons = onStatusIcons,
       )
-      val photoBehind = if (s.backdrop == Backdrop.Photo) savedPhoto?.let { PhotoBehind(it, s.photoScale, s.photoX, s.photoY, s.dim, dark, frost) } else null
-      CompositionLocalProvider(LocalHasBackdrop provides hasBackdrop, LocalSeeThrough provides (hasBackdrop || falling), LocalHeaderInk provides headerInk, LocalPhotoBehind provides photoBehind, LocalPileAnchors provides (if (piling) pileAnchors else null)) {
+      CompositionLocalProvider(LocalPileAnchors provides (if (piling) pileAnchors else null)) {
         Box(Modifier.fillMaxSize()) {
-            if (hasBackdrop || falling) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    if (hasBackdrop) BackdropLayer(s, dark, savedPhoto)
-                    // The blurred band behind the header sits under the falling petals and snow, on the list screen only.
-                    if (photoBehind != null && bandBottom > 0) {
-                        val bandAlpha by animateFloatAsState(if (openId == null) 1f else 0f, tween(300), label = "bandAlpha")
-                        TopBand(
-                            photoBehind,
-                            darkTop = headerInk?.darkTop == true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(with(LocalDensity.current) { bandBottom.toDp() + 6.dp })
-                                .graphicsLayer { alpha = bandAlpha },
-                        )
-                    }
-                    FallingLayer(s.falling, dark)
-                }
-            }
+            Ground(s.backdrop, look, dark)
+            HeaderPhotoLayer(header, s.backdrop, look, s.dim, s.blur)
+            FallingLayer(s.falling, dark)
             SharedTransitionLayout {
                 val open = openId?.let { id -> all.firstOrNull { it.id == id } }
                 AnimatedContent(
@@ -359,7 +358,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onToggle = ::toggle,
                             onDelete = { requestDelete(it, fromDetail = false) },
                             onOpen = { openId = it.id },
-                            onNewTask = { newTask = true },
+                            onNewTask = { newTaskDay = null; newTask = true },
+                            onNewTaskOn = { newTaskDay = it.toEpochDay(); newTask = true },
+                            onPhotos = { if (s.photos.isEmpty()) choosePhoto() else photos = true },
+                            header = header,
                             onNewList = { newList = true },
                             onDeleteList = { id -> vm.deleteList(id) },
                             askBeforeDelete = s.confirmDelete,
@@ -370,7 +372,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             micLevel = speech.level,
                             onHoldStart = ::holdStart,
                             onHoldEnd = ::holdEnd,
-                            onBandBottom = { bandBottom = it },
                             sortMode = s.sortMode,
                             groupByDate = s.groupByDate,
                             onSort = { sorting = true },
@@ -431,11 +432,8 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             ) {
                 val isNew = adjustingNew
                 AdjustPhotoScreen(
-                    photo = if (isNew) pendingPhoto else savedPhoto,
-                    dark = dark,
-                    initialScale = if (isNew) 1f else s.photoScale,
-                    initialX = if (isNew) 0f else s.photoX,
-                    initialY = if (isNew) 0f else s.photoY,
+                    photo = if (isNew) pendingPhoto else look?.image,
+                    initial = if (isNew) PhotoRef(pendingStamp.toString()) else look?.ref ?: PhotoRef(Photos.FIRST_ID),
                     initialDim = s.dim,
                     initialBlur = s.blur,
                     onChooseAnother = ::choosePhoto,
@@ -443,15 +441,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                         adjusting = false
                         if (isNew) { BackdropPhoto.dropPending(context); adjustingNew = false }
                     },
-                    onUse = { sc, x, y, dim, blur ->
-                        val stamp = if (isNew) {
-                            if (BackdropPhoto.commitPending(context)) System.currentTimeMillis() else null
-                        } else null
-                        if (isNew && stamp == null) {
-                            note("Purrdo couldn't save that photo. Try again.")
-                        } else {
-                            vm.setPhoto(sc, x, y, dim, blur, stamp)
-                        }
+                    onUse = { ref, dim, blur ->
+                        if (!isNew) vm.placePhoto(ref)
+                        else if (BackdropPhoto.commitPending(context, ref.id)) vm.addPhotos(listOf(ref))
+                        else note("Purrdo couldn't save that photo. Try again.")
+                        vm.setDim(dim)
+                        vm.setBlur(blur)
                         adjusting = false
                         adjustingNew = false
                     },
@@ -463,7 +458,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             val f = filter
             NewTaskSheet(
                 lists = lists,
-                initialDate = if (f == Filter.Today) LocalDate.now() else null,
+                initialDate = newTaskDay?.let { LocalDate.ofEpochDay(it) } ?: if (f == Filter.Today) LocalDate.now() else null,
                 initialListId = (f as? Filter.InList)?.id,
                 onDismiss = { newTask = false },
                 onAdd = { vm.add(it) },
@@ -484,7 +479,9 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onThemeMode = vm::setThemeMode,
                 onConfirmDelete = vm::setConfirmDelete,
                 dark = dark,
-                photo = savedPhoto,
+                photo = look?.image,
+                onMatchPhoto = vm::setMatchPhoto,
+                onPhotos = { colours = false; photos = true },
                 onBackdrop = vm::setBackdrop,
                 onDim = vm::setDim,
                 onBlur = vm::setBlur,
@@ -514,6 +511,17 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                         else { colours = false; pendingFromSafety = true; pendingRestore = data }
                     }
                 },
+            )
+        }
+        if (photos) {
+            PhotoSheet(
+                settings = s,
+                onDismiss = { photos = false },
+                onAdd = ::choosePhoto,
+                onShow = { vm.showPhoto(it) },
+                onPlace = { photos = false; adjustingNew = false; adjusting = true },
+                onRemove = { id -> if (s.photos.size == 1) photos = false; vm.removePhoto(id) },
+                onChange = { vm.setPhotoChange(it) },
             )
         }
         if (sorting) {
@@ -618,3 +626,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
 
 /** What to do with Drive once Google has given Purrdo a token. */
 private enum class DriveStep { Connect, BackupNow, Restore }
+
+private fun toastNow(context: android.content.Context, text: String) =
+    android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()

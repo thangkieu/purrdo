@@ -11,7 +11,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Everything a backup file holds. The background photo is left out to keep the file small. */
+/** Everything a backup file holds. Your photos are left out to keep the file small. */
 data class BackupData(
     val savedAt: Long,
     val tasks: List<TaskEntity>,
@@ -62,11 +62,10 @@ object BackupFormat {
                     .put("theme", s.themeMode.name)
                     .put("confirmDelete", s.confirmDelete)
                     .put("backdrop", s.backdrop.name)
-                    .put("dim", s.dim.toDouble())
+                    .put("photoDim", s.dim.toDouble())
                     .put("blur", s.blur.toDouble())
-                    .put("photoScale", s.photoScale.toDouble())
-                    .put("photoX", s.photoX.toDouble())
-                    .put("photoY", s.photoY.toDouble())
+                    .put("photoChange", s.photoChange.name)
+                    .put("matchPhoto", s.matchPhoto)
                     .put("falling", s.falling.name)
                     .put("pileUp", s.pileUp)
                     .put("showCompleted", s.showCompleted)
@@ -115,11 +114,10 @@ object BackupFormat {
                 themeMode = ThemeMode.from(o.optString("theme")),
                 confirmDelete = o.optBoolean("confirmDelete", true),
                 backdrop = Backdrop.from(o.optString("backdrop")),
-                dim = o.optDouble("dim", 0.3).toFloat(),
+                dim = o.optDouble("photoDim", 0.0).toFloat(),
                 blur = o.optDouble("blur", 0.0).toFloat(),
-                photoScale = o.optDouble("photoScale", 1.0).toFloat(),
-                photoX = o.optDouble("photoX", 0.0).toFloat(),
-                photoY = o.optDouble("photoY", 0.0).toFloat(),
+                photoChange = PhotoChange.from(o.optString("photoChange")),
+                matchPhoto = o.optBoolean("matchPhoto", true),
                 falling = FallingEffect.from(o.optString("falling")),
                 pileUp = o.optBoolean("pileUp", false),
                 showCompleted = o.optBoolean("showCompleted"),
