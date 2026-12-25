@@ -52,7 +52,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -118,7 +117,6 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     DisposableEffect(Unit) { onDispose { speech.release() } }
     var heard by remember { mutableStateOf("") }
     var finishing by remember { mutableStateOf(false) }
-    var micHints by rememberSaveable { mutableIntStateOf(MIC_HINTS) }
     var pressedAt by remember { mutableStateOf(0L) }
     var lastRamble by remember { mutableStateOf("") }
 
@@ -443,7 +441,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             showCompleted = s.showCompleted,
                             onShowCompleted = vm::setShowCompleted,
                             onColours = { colours = true },
-                            mic = MicState(speech.listening, speech.level, micHints, { micHints-- }, ::holdStart, ::holdEnd),
+                            mic = MicState(speech.listening, speech.level, ::holdStart, ::holdEnd),
                             sortMode = s.sortMode,
                             groupByDate = s.groupByDate,
                             onSort = { sorting = true },

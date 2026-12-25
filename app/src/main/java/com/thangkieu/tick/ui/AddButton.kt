@@ -49,21 +49,23 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
-/** How many times the button turns into the mic each time Purrdo opens, before it rests on the plus. */
-const val MIC_HINTS = 3
+/** How long the button rests on the plus and on the mic, and how long a turn between them takes, in milliseconds. */
+private const val PLUS_REST = 4500L
+private const val MIC_REST = 3000L
+private const val TURN = 900
 
 /** What the add button needs to know about talking. */
 class MicState(
     val listening: Boolean,
     val level: Float,
-    /** Turns to the mic still to come; kept outside the button so opening a task doesn't start them over. */
-    val hintsLeft: Int,
-    val onHint: () -> Unit,
     /** Answers whether it is now listening. */
     val onHoldStart: () -> Boolean,
     val onHoldEnd: () -> Unit,
@@ -71,7 +73,7 @@ class MicState(
 
 /**
  * One button for both ways to add: tap it to type a task, hold it to talk. The plus turns into a mic
- * and back a few times so you know both are there.
+ * and back, slowly and for as long as Purrdo is on screen, so you know both are there.
  */
 @Composable
 fun AddButton(mic: MicState, onNewTask: () -> Unit, modifier: Modifier = Modifier) {
@@ -85,24 +87,22 @@ fun AddButton(mic: MicState, onNewTask: () -> Unit, modifier: Modifier = Modifie
 
     var hint by remember { mutableStateOf(false) }
     // The picture stays as it is under a finger.
-    LaunchedEffect(mic.listening, pressed) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(mic.listening, pressed, still, lifecycle) {
         if (mic.listening || pressed) return@LaunchedEffect
-        while (true) {
-            if (hint) {
-                delay(2200)
-                hint = false
+        if (still) { hint = false; return@LaunchedEffect }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(if (hint) MIC_REST else PLUS_REST)
+                hint = !hint
             }
-            if (still || state.hintsLeft <= 0) break
-            delay(3200)
-            hint = true
-            state.onHint()
         }
     }
 
     // 0 = the plus on a circle, 1 = the mic on a wavy one. Picture, shape and colour all follow it.
     val turn by animateFloatAsState(
         if (mic.listening || hint) 1f else 0f,
-        if (mic.listening) snap() else tween(520, easing = FastOutSlowInEasing),
+        if (mic.listening) snap() else tween(TURN, easing = FastOutSlowInEasing),
         label = "addTurn",
     )
     val held by animateFloatAsState(
@@ -110,8 +110,8 @@ fun AddButton(mic: MicState, onNewTask: () -> Unit, modifier: Modifier = Modifie
         spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
         label = "held",
     )
-    val micFill by animateColorAsState(if (mic.listening) scheme.error else scheme.primaryContainer, tween(200), label = "micColor")
-    val micInk by animateColorAsState(if (mic.listening) scheme.onError else scheme.onPrimaryContainer, tween(200), label = "micTint")
+    val micFill by animateColorAsState(if (mic.listening) scheme.error else scheme.primary, tween(200), label = "micColor")
+    val micInk by animateColorAsState(if (mic.listening) scheme.onError else scheme.onPrimary, tween(200), label = "micTint")
     val addFill = Brush.linearGradient(listOf(scheme.primary, scheme.primary.deeper()), Offset.Zero, Offset.Infinite)
 
     Box(
