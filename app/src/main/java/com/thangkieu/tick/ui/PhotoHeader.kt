@@ -1,6 +1,7 @@
 package com.thangkieu.tick.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,6 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thangkieu.tick.data.Backdrop
@@ -198,9 +203,12 @@ fun PhotoHeader(
     done: Int,
     total: Int,
     modifier: Modifier = Modifier,
+    /** Shows a back button on the left when there is somewhere to go back to. */
+    onBack: (() -> Unit)? = null,
     buttons: @Composable RowScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val folded by remember(state) { derivedStateOf { state.folded > 0.4f } }
     val moved by remember(state) { derivedStateOf { state.folded > 0.01f } }
     var cardHeight by remember { mutableFloatStateOf(0f) }
@@ -217,6 +225,15 @@ fun PhotoHeader(
             // The list runs on behind the slim bar; a tap on the bar must not reach a task there.
             .then(if (folded) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier),
     ) {
+        AnimatedVisibility(
+            visible = onBack != null,
+            enter = fadeIn(tween(360)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = statusBar + 8.dp, start = 12.dp)
+                .graphicsLayer { translationY = state.tall - state.photoBottom + state.folded * 4.dp.toPx() },
+        ) { PhotoButton(Icons.AutoMirrored.Filled.ArrowBack, "Back to lists") { onBack?.invoke() } }
         Row(
             Modifier
                 .align(Alignment.TopEnd)
@@ -224,16 +241,18 @@ fun PhotoHeader(
                 .graphicsLayer { translationY = state.tall - state.photoBottom + state.folded * 4.dp.toPx() },
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) { buttons() }
+        // In the slim bar the words also make way for the back button.
+        val aside = if (onBack != null) 46.dp else 0.dp
         val gap = if (next != null) with(density) { 14.dp.toPx() } + cardHeight else 0f
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 22.dp, end = 20.dp, bottom = 18.dp)
-                .graphicsLayer { translationY = -gap * (1f - state.folded) + state.folded * 6.dp.toPx(); alpha = words.value },
+                .graphicsLayer { translationY = -gap * (1f - state.folded) + state.folded * 6.dp.toPx(); translationX = aside.toPx() * state.folded * (if (rtl) -1f else 1f); alpha = words.value },
         ) {
             var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
             // In the slim bar the words share their line with the buttons, so they shrink enough to clear them.
-            val room = with(density) { (LocalConfiguration.current.screenWidthDp.dp - 22.dp - 162.dp).toPx() }
+            val room = with(density) { (LocalConfiguration.current.screenWidthDp.dp - 22.dp - 162.dp - aside).toPx() }
             val size = when { title.length <= 10 -> TITLE; title.length <= 14 -> 42; else -> 34 }
             Text(
                 title,

@@ -393,6 +393,7 @@ fun TaskListScreen(
             onNext = onOpen,
             done = todayDone.size,
             total = todayOpen.size + todayDone.size,
+            onBack = if (filter is Filter.InList) ({ go(Filter.All) }) else null,
         ) {
             if (filter is Filter.InList) {
                 var menu by remember { mutableStateOf(false) }
