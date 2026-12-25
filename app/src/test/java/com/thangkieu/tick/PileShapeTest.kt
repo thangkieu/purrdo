@@ -63,4 +63,11 @@ class PileShapeTest {
         assertEquals(6, pieces.size)
         assertTrue(pieces.all { sky[it.x] < 3f })
     }
+
+    @Test
+    fun uprightThingsNeverLieUpsideDown() {
+        val sky = ledge()
+        val tilts = (0 until 40).flatMap { PileShape.pieces(sky, 6, dp, it, 5) }.map { PileShape.uprightTilt(it.degrees) }
+        assertTrue(tilts.all { it in -40f..40f })
+    }
 }
