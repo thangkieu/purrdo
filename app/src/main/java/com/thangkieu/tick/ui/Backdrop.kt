@@ -7,6 +7,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -255,7 +256,7 @@ fun Ground(backdrop: Backdrop, look: PhotoLook?, dark: Boolean) {
     val accent = MaterialTheme.colorScheme.primary
     val strength = if (dark) 0.42f else 0.3f
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AnimatedContent(look, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) }, contentKey = { it?.ref?.id }, label = "ground") { l ->
+        AnimatedContent(look, transitionSpec = { photoFade() }, contentKey = { it?.ref?.id }, label = "ground") { l ->
             Canvas(Modifier.fillMaxSize()) {
                 when {
                     l != null -> drawImage(
@@ -276,13 +277,22 @@ fun Ground(backdrop: Backdrop, look: PhotoLook?, dark: Boolean) {
     }
 }
 
+/** The new photo fades in over the old one, which stays put until it is covered, so nothing flashes in between. */
+private fun photoFade(): ContentTransform =
+    ContentTransform(fadeIn(tween(PHOTO_FADE)), fadeOut(tween(1, delayMillis = PHOTO_FADE)), targetContentZIndex = photoLayer++)
+
+private const val PHOTO_FADE = 700
+
+/** Each new photo goes above the ones before it, also when an earlier photo comes back mid-fade. */
+private var photoLayer = 1f
+
 /** The picture at the top: your photo, one of Purrdo's drawings, or a glow in the app colour. */
 @Composable
 fun HeaderPicture(backdrop: Backdrop, look: PhotoLook?, blur: Float, modifier: Modifier = Modifier) {
     val accent = MaterialTheme.colorScheme.primary
     AnimatedContent(
         look,
-        transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) },
+        transitionSpec = { photoFade() },
         contentKey = { it?.ref?.id },
         label = "headerPicture",
         modifier = modifier,

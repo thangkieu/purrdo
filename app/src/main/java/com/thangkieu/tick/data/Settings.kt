@@ -94,7 +94,7 @@ data class AppSettings(
     val photoId: String? = null,
     val photoChangedAt: Long = 0L,
     val photoChange: PhotoChange = PhotoChange.Day,
-    val photoTap: PhotoTap = PhotoTap.Photos,
+    val photoTap: PhotoTap = PhotoTap.Next,
     /** Take the app's colour from the photo at the top. */
     val matchPhoto: Boolean = true,
     val falling: FallingEffect = FallingEffect.Off,
