@@ -91,6 +91,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -102,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.SortMode
+import com.thangkieu.tick.data.SubtaskEntity
 import com.thangkieu.tick.data.TaskEntity
 import java.time.Instant
 import java.time.LocalDate
@@ -141,6 +143,7 @@ private fun tabOrder(f: Filter): Int = when (f) {
 @Composable
 fun TaskListScreen(
     tasks: List<TaskEntity>,
+    subtasks: Map<Long, List<SubtaskEntity>>,
     lists: List<ListEntity>,
     filter: Filter,
     snackbar: SnackbarHostState,
@@ -322,6 +325,7 @@ fun TaskListScreen(
             val row: @Composable androidx.compose.foundation.lazy.LazyItemScope.(Int, TaskEntity, PanelPart, Boolean) -> Unit = { index, t, part, showDay ->
                 SwipeRow(
                     task = t,
+                    subtasks = subtasks[t.id].orEmpty(),
                     list = t.listId?.let { listsById[it] },
                     showList = filter !is Filter.InList,
                     showDay = showDay,
@@ -544,6 +548,7 @@ private fun GroupHeading(group: TaskGroup, modifier: Modifier = Modifier) {
 @Composable
 private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
     task: TaskEntity,
+    subtasks: List<SubtaskEntity>,
     list: ListEntity?,
     showList: Boolean,
     showDay: Boolean,
@@ -586,6 +591,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
         with(sharedScope) {
             TaskRow(
                 task = task,
+                subtasks = subtasks,
                 list = list,
                 showList = showList,
                 showDay = showDay,
@@ -614,6 +620,7 @@ private fun androidx.compose.foundation.lazy.LazyItemScope.SwipeRow(
 @Composable
 private fun TaskRow(
     task: TaskEntity,
+    subtasks: List<SubtaskEntity>,
     list: ListEntity?,
     showList: Boolean,
     /** Off under a day's own heading, where only the time is left to say. */
@@ -661,12 +668,13 @@ private fun TaskRow(
                 )
                 val shownList = if (showList) list else null
                 val rule = if (task.done) null else com.thangkieu.tick.data.Repeat.decode(task.repeatRule)
-                if (shownList != null || task.remind || rule != null) {
+                if (shownList != null || task.remind || rule != null || subtasks.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (shownList != null) {
                             ListMark(shownList)
                             Text(shownList.name, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         }
+                        if (subtasks.isNotEmpty()) SubtaskCount(subtasks)
                         if (rule != null) {
                             Icon(TickIcons.Repeat, contentDescription = "Repeats", modifier = Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
                             Text(rule.short(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1)
@@ -702,6 +710,22 @@ private fun TaskRow(
             }
             if (task.priority > 0 && !task.done) PriorityFlag(task.priority, Modifier.padding(start = 8.dp), size = 16.dp)
         }
+    }
+}
+
+/** How many of a task's subtasks are ticked, such as 2/5. It lights up once they all are. */
+@Composable
+private fun SubtaskCount(subtasks: List<SubtaskEntity>) {
+    val done = subtasks.count { it.done }
+    val scheme = MaterialTheme.colorScheme
+    val ink by animateColorAsState(if (done == subtasks.size) scheme.primary else scheme.onSurfaceVariant, tween(400), label = "subtaskCount")
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = "$done of ${subtasks.size} subtasks done" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(TickIcons.Checklist, contentDescription = null, modifier = Modifier.size(15.dp), tint = ink)
+        Text("$done/${subtasks.size}", style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = ink, maxLines = 1)
     }
 }
 

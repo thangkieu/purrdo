@@ -6,16 +6,20 @@ import org.json.JSONObject
 /** A task as every phone sees it. [row] has no id or list id, because those differ from phone to phone. */
 data class SyncTask(val row: TaskEntity, val list: String?)
 
+/** A subtask as every phone sees it. [row] has no id or task id; [task] is the shared id of its task. */
+data class SyncSubtask(val row: SubtaskEntity, val task: String)
+
 /**
- * Everything one phone knows: its lists and tasks by their shared id, and when each deleted one was deleted.
+ * Everything one phone knows: its lists, tasks and subtasks by their shared id, and when each deleted one was deleted.
  * Merging is the same in any order and any number of times, so phones that have seen each other's files always agree.
  */
 data class SyncState(
     val lists: Map<String, ListEntity> = emptyMap(),
     val tasks: Map<String, SyncTask> = emptyMap(),
     val gone: Map<String, Long> = emptyMap(),
+    val subtasks: Map<String, SyncSubtask> = emptyMap(),
 ) {
-    /** The later change to a task or list wins. A delete wins over any change made before it. */
+    /** The later change to a task, subtask or list wins. A delete wins over any change made before it. */
     operator fun plus(other: SyncState): SyncState {
         val gone = join(gone, other.gone) { a, b -> maxOf(a, b) }
         fun alive(uid: String, updatedAt: Long) = gone[uid].let { it == null || updatedAt > it }
@@ -23,8 +27,15 @@ data class SyncState(
             lists = join(lists, other.lists) { a, b -> later(a, b, ListEntity::updatedAt) }.filter { alive(it.key, it.value.updatedAt) },
             tasks = join(tasks, other.tasks) { a, b -> later(a, b) { it.row.updatedAt } }.filter { alive(it.key, it.value.row.updatedAt) },
             gone = gone,
+            subtasks = join(subtasks, other.subtasks) { a, b -> later(a, b) { it.row.updatedAt } }.filter { alive(it.key, it.value.row.updatedAt) },
         )
     }
+
+    /**
+     * Leaves out subtasks whose task is gone. Do this once everything is merged, not in between: a file still to come
+     * may bring the task back.
+     */
+    fun withoutStrays(): SyncState = copy(subtasks = subtasks.filterValues { it.task in tasks })
 
     private fun <T> join(a: Map<String, T>, b: Map<String, T>, pick: (T, T) -> T): Map<String, T> =
         a + b.mapValues { (k, v) -> a[k]?.let { pick(it, v) } ?: v }
@@ -36,7 +47,7 @@ data class SyncState(
     }
 }
 
-/** The shared ids that tie the same task or list together on different phones. */
+/** The shared ids that tie the same task, subtask or list together on different phones. */
 object SyncIds {
     fun new(): String = java.util.UUID.randomUUID().toString()
 
@@ -69,6 +80,11 @@ object SyncFormat {
                 put(BackupFormat.taskJson(t.row).also { o -> o.remove("id"); o.remove("listId") }.put("list", t.list ?: JSONObject.NULL))
             }
         })
+        .put("subtasks", JSONArray().apply {
+            s.subtasks.toSortedMap().values.forEach { t ->
+                put(BackupFormat.subtaskJson(t.row).also { o -> o.remove("id"); o.remove("taskId") }.put("task", t.task))
+            }
+        })
         .put("gone", JSONArray().apply { s.gone.toSortedMap().forEach { (uid, at) -> put(JSONObject().put("uid", uid).put("at", at)) } })
         .toString()
 
@@ -82,7 +98,11 @@ object SyncFormat {
                 .map { o -> SyncTask(BackupFormat.taskFrom(o), if (o.isNull("list")) null else o.getString("list")) }
                 .associateBy { it.row.uid },
             gone = root.getJSONArray("gone").objects().associate { it.getString("uid") to it.getLong("at") },
-        ).takeIf { s -> (s.lists.keys + s.tasks.keys + s.gone.keys).none { it.isBlank() } }
+            // A phone with an older Purrdo sends no subtasks.
+            subtasks = root.optJSONArray("subtasks")?.objects().orEmpty()
+                .map { o -> SyncSubtask(BackupFormat.subtaskFrom(o), o.getString("task")) }
+                .associateBy { it.row.uid },
+        ).takeIf { s -> (s.lists.keys + s.tasks.keys + s.gone.keys + s.subtasks.keys).none { it.isBlank() } }
     }.getOrNull()
 }
 

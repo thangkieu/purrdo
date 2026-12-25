@@ -17,6 +17,7 @@ data class BackupData(
     val tasks: List<TaskEntity>,
     val lists: List<ListEntity>,
     val settings: AppSettings?,
+    val subtasks: List<SubtaskEntity> = emptyList(),
 )
 
 object BackupFormat {
@@ -48,6 +49,25 @@ object BackupFormat {
         .put("priority", t.priority)
         .put("uid", t.uid)
         .put("updatedAt", t.updatedAt)
+
+    fun subtaskJson(s: SubtaskEntity): JSONObject = JSONObject()
+        .put("id", s.id)
+        .put("taskId", s.taskId)
+        .put("title", s.title)
+        .put("done", s.done)
+        .put("position", s.position)
+        .put("uid", s.uid)
+        .put("updatedAt", s.updatedAt)
+
+    fun subtaskFrom(o: JSONObject) = SubtaskEntity(
+        id = o.optLong("id"),
+        taskId = o.optLong("taskId"),
+        title = o.getString("title"),
+        done = o.optBoolean("done"),
+        position = o.optInt("position"),
+        uid = o.getString("uid"),
+        updatedAt = o.optLong("updatedAt"),
+    )
 
     /** Backups from before sync have no uid; the caller fills it in. */
     fun listFrom(o: JSONObject) = ListEntity(
@@ -85,6 +105,7 @@ object BackupFormat {
         root.put("savedAt", data.savedAt)
         root.put("lists", JSONArray().apply { data.lists.forEach { put(listJson(it)) } })
         root.put("tasks", JSONArray().apply { data.tasks.forEach { put(taskJson(it)) } })
+        root.put("subtasks", JSONArray().apply { data.subtasks.forEach { put(subtaskJson(it)) } })
         data.settings?.let { s ->
             root.put(
                 "settings",
@@ -123,6 +144,9 @@ object BackupFormat {
             if (t.uid.isNotBlank()) t
             else t.copy(uid = SyncIds.oldTask(t.createdAt, t.id), updatedAt = maxOf(t.createdAt, t.doneAt ?: 0))
         }
+        // Backups from before subtasks have none.
+        val taskIds = tasks.map { it.id }.toSet()
+        val subtasks = root.optJSONArray("subtasks")?.objects().orEmpty().map { subtaskFrom(it) }.filter { it.taskId in taskIds }
         val settings = root.optJSONObject("settings")?.let { o ->
             AppSettings(
                 color = AppColor.from(o.optString("color")),
@@ -142,7 +166,7 @@ object BackupFormat {
                 groupByDate = o.optBoolean("groupByDate", true),
             )
         }
-        BackupData(root.optLong("savedAt"), tasks, lists, settings)
+        BackupData(root.optLong("savedAt"), tasks, lists, settings, subtasks)
     }.getOrNull()
 
     private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key) || !has(key)) null else optLong(key)

@@ -46,6 +46,21 @@ data class ListEntity(
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
-/** A deleted task or list, remembered so another phone's copy doesn't bring it back. */
+/** One step of a task, ticked off by itself. */
+@Entity(tableName = "subtasks", indices = [Index("taskId")])
+data class SubtaskEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** The [TaskEntity.id] it belongs to, on this phone. */
+    val taskId: Long,
+    val title: String,
+    val done: Boolean = false,
+    val position: Int = 0,
+    /** The subtask's id on every phone it syncs to. */
+    val uid: String,
+    /** When it last changed, so the later change wins when two phones changed it. */
+    val updatedAt: Long,
+)
+
+/** A deleted task, subtask or list, remembered so another phone's copy doesn't bring it back. */
 @Entity(tableName = "gone")
 data class GoneEntity(@PrimaryKey val uid: String, val at: Long)

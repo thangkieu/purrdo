@@ -27,6 +27,34 @@ interface TickDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: Long)
 
+    // Two phones can add a subtask at the same place, so the shared id settles the order the same way on both.
+    @Query("SELECT * FROM subtasks ORDER BY taskId, position, uid")
+    fun observeSubtasks(): Flow<List<SubtaskEntity>>
+
+    @Query("SELECT * FROM subtasks ORDER BY taskId, position, uid")
+    suspend fun allSubtasks(): List<SubtaskEntity>
+
+    @Query("SELECT * FROM subtasks WHERE taskId = :taskId ORDER BY position, uid")
+    suspend fun subtasksOf(taskId: Long): List<SubtaskEntity>
+
+    @Query("SELECT * FROM subtasks WHERE id = :id")
+    suspend fun subtask(id: Long): SubtaskEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubtasks(subtasks: List<SubtaskEntity>)
+
+    @Update
+    suspend fun updateSubtask(subtask: SubtaskEntity)
+
+    @Query("DELETE FROM subtasks WHERE id = :id")
+    suspend fun deleteSubtask(id: Long)
+
+    @Query("DELETE FROM subtasks WHERE taskId = :taskId")
+    suspend fun deleteSubtasksOf(taskId: Long)
+
+    @Query("DELETE FROM subtasks")
+    suspend fun deleteAllSubtasks()
+
     @Query("SELECT * FROM lists ORDER BY position, id")
     fun observeLists(): Flow<List<ListEntity>>
 

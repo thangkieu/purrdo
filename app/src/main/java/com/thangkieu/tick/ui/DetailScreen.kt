@@ -32,7 +32,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +80,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.Repeat
+import com.thangkieu.tick.data.SubtaskEntity
 import com.thangkieu.tick.data.TaskEntity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -96,6 +100,7 @@ private fun offsetText(min: Int): String = when (min) {
 @Composable
 fun DetailScreen(
     task: TaskEntity,
+    subtasks: List<SubtaskEntity>,
     lists: List<ListEntity>,
     sharedScope: SharedTransitionScope,
     visibilityScope: AnimatedVisibilityScope,
@@ -105,10 +110,16 @@ fun DetailScreen(
     /** Ticks a repeating task: it moves to its next date, and the result says from where to where. */
     onAdvance: (TaskEntity) -> kotlinx.coroutines.Deferred<com.thangkieu.tick.data.Advanced?>,
     onDelete: (TaskEntity) -> Unit,
+    onAddSubtasks: (List<String>) -> Unit,
+    onRenameSubtask: (SubtaskEntity, String) -> Unit,
+    onTickSubtasks: (ids: List<Long>, done: Boolean) -> Unit,
+    onDeleteSubtask: (SubtaskEntity) -> Unit,
 ) {
     var draft by remember(task.id) { mutableStateOf(task) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
+    // A subtask being typed that isn't in the list yet.
+    val newSubtask = remember(task.id) { mutableStateOf("") }
     var listMenu by remember { mutableStateOf(false) }
     var pickRepeat by remember { mutableStateOf(false) }
     val today = LocalDate.now()
@@ -131,6 +142,7 @@ fun DetailScreen(
         showSaved = false
     }
     fun leave() {
+        if (newSubtask.value.isNotBlank()) onAddSubtasks(listOf(newSubtask.value.trim()))
         if (draft != task && draft.title.isNotBlank()) onSave(draft)
         onBack()
     }
@@ -156,6 +168,7 @@ fun DetailScreen(
         val a = advanced
         if (a != null) {
             advanced = null
+            if (a.cleared.isNotEmpty()) onTickSubtasks(a.cleared, true)
             draft = draft.copy(dueDate = a.before.dueDate, repeatRule = a.before.repeatRule)
             backNote = "Back to " + (a.before.dueDate?.let { dayWords(LocalDate.ofEpochDay(it), today) } ?: "no date")
             flashDate()
@@ -188,7 +201,7 @@ fun DetailScreen(
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 ),
         ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -262,6 +275,16 @@ fun DetailScreen(
                                 onUndo = { tick() },
                             )
                         }
+                    }
+                    Card {
+                        SubtasksPart(
+                            subtasks = subtasks,
+                            typing = newSubtask,
+                            onAdd = onAddSubtasks,
+                            onRename = onRenameSubtask,
+                            onTick = { s -> onTickSubtasks(listOf(s.id), !s.done) },
+                            onDelete = onDeleteSubtask,
+                        )
                     }
                     Card {
                         val day = draft.dueDate?.let { LocalDate.ofEpochDay(it) }
@@ -361,7 +384,8 @@ fun DetailScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Box(Modifier.padding(16.dp)) {
+                // Makes room for what you're typing while the keyboard is up.
+                if (!WindowInsets.isImeVisible) Box(Modifier.padding(16.dp)) {
                     // A light button with the list's circle, so it reads as finishing the task, not saving.
                     val ticked = draft.done || advanced != null
                     FilledTonalButton(onClick = { tick() }, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(18.dp)) {

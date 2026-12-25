@@ -17,6 +17,7 @@ import com.thangkieu.tick.data.PhotoTap
 import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.SortMode
 import com.thangkieu.tick.data.ListEntity
+import com.thangkieu.tick.data.SubtaskEntity
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.TickRepository
 import android.net.Uri
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -56,6 +58,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val tasks: StateFlow<List<TaskEntity>?> = repo.tasks.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val lists: StateFlow<List<ListEntity>> = repo.lists.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Every task's subtasks, in order, by the task's id. */
+    val subtasks: StateFlow<Map<Long, List<SubtaskEntity>>> =
+        repo.subtasks.map { all -> all.groupBy { it.taskId } }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val settings: StateFlow<AppSettings?> = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _filter = MutableStateFlow<Filter>(Filter.Today)
@@ -78,9 +83,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Ticks a task. The answer says where a repeating task moved, for the Undo note. */
     fun setDone(id: Long, done: Boolean): Deferred<Advanced?> = viewModelScope.async { repo.setDone(id, done) }
 
-    fun delete(task: TaskEntity) = viewModelScope.launch { repo.delete(task.id) }
+    /** Deletes a task. The answer is the subtasks that went with it, for Undo. */
+    fun delete(task: TaskEntity): Deferred<List<SubtaskEntity>> = viewModelScope.async { repo.delete(task.id) }
 
-    fun restore(task: TaskEntity) = viewModelScope.launch { repo.restore(task) }
+    fun restore(task: TaskEntity, subtasks: List<SubtaskEntity>) = viewModelScope.launch { repo.restore(task, subtasks) }
+
+    fun addSubtasks(taskId: Long, titles: List<String>) = viewModelScope.launch { repo.addSubtasks(taskId, titles) }
+
+    fun renameSubtask(id: Long, title: String) = viewModelScope.launch { repo.renameSubtask(id, title) }
+
+    fun setSubtasksDone(ids: List<Long>, done: Boolean) = viewModelScope.launch { repo.setSubtasksDone(ids, done) }
+
+    fun deleteSubtask(id: Long) = viewModelScope.launch { repo.deleteSubtask(id) }
 
     fun addList(name: String, color: Int, icon: String?, then: (Long) -> Unit = {}) = viewModelScope.launch {
         val id = repo.addList(name.trim(), color, icon)

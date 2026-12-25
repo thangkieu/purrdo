@@ -3,6 +3,7 @@
 A to-do app for Android that keeps everything on your phone.
 
 - Tasks with dates, times and reminders (Mark done and Snooze 10 min right from the notification)
+- Subtasks: break a task into steps, tick them off one by one, and see how far you are (2/5) in the list
 - Your own lists, and an app colour you choose (or match your wallpaper on Android 12+)
 - Ramble: talk or type everything on your mind and Purrdo turns it into tasks. On phones that have Gemini Nano (for example Pixel 9 and later, Galaxy S25) the AI runs on the phone; on other phones simple rules on the phone do the sorting.
 - Two home-screen widgets: a small one with today's progress, and a wide one you can tick tasks off in. Long-press the wide one to choose which list it shows.

@@ -81,15 +81,21 @@ object DriveSync {
      */
     private class Memory(val device: String, val seen: Map<String, String>, val sent: String?) {
         fun save(context: Context) = file(context).writeText(
-            JSONObject().put("device", device).put("seen", JSONObject(seen)).put("sent", sent ?: JSONObject.NULL).toString(),
+            JSONObject().put("device", device).put("seen", JSONObject(seen)).put("sent", sent ?: JSONObject.NULL).put("reads", READS).toString(),
         )
 
         companion object {
+            /**
+             * Goes up when Purrdo learns to read something new in the files (2: subtasks). After such an update it reads
+             * the files it has already seen once more, because it left the new part out the last time.
+             */
+            private const val READS = 2
+
             private fun file(context: Context) = File(context.noBackupFilesDir, "drive-sync.json")
 
             fun load(context: Context): Memory = runCatching {
                 val o = JSONObject(file(context).readText())
-                val seen = o.getJSONObject("seen")
+                val seen = if (o.optInt("reads", 1) == READS) o.getJSONObject("seen") else JSONObject()
                 Memory(o.getString("device"), seen.keys().asSequence().associateWith { seen.getString(it) }, if (o.isNull("sent")) null else o.getString("sent"))
             }.getOrElse { Memory(SyncIds.new(), emptyMap(), null).also { it.save(context) } }
         }
