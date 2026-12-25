@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.thangkieu.tick.data.BackupData
 import com.thangkieu.tick.data.BackupFormat
 import com.thangkieu.tick.data.ListEntity
+import com.thangkieu.tick.data.SubtaskEntity
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.TickDatabase
 import kotlinx.coroutines.runBlocking
@@ -41,7 +42,7 @@ class ListIconUpdateTest {
             old.version = 3
         }
         val db = Room.databaseBuilder(ctx, TickDatabase::class.java, name)
-            .addMigrations(TickDatabase.MIGRATION_1_2, TickDatabase.MIGRATION_2_3, TickDatabase.MIGRATION_3_4, TickDatabase.MIGRATION_4_5)
+            .addMigrations(TickDatabase.MIGRATION_1_2, TickDatabase.MIGRATION_2_3, TickDatabase.MIGRATION_3_4, TickDatabase.MIGRATION_4_5, TickDatabase.MIGRATION_5_6)
             .build()
         try {
             val list = ListEntity(id = 7, name = "Groceries", color = -4893139, position = 2, uid = "list-groceries", updatedAt = 1)
@@ -53,6 +54,10 @@ class ListIconUpdateTest {
             db.dao().updateList(edited)
             assertEquals(listOf(edited), db.dao().allLists())
             assertEquals(7L, db.dao().allTasks().single().listId)
+
+            val step = SubtaskEntity(id = 1, taskId = 5, title = "Free range", uid = "s", updatedAt = 1)
+            db.dao().insertSubtasks(listOf(step))
+            assertEquals(listOf(step), db.dao().subtasksOf(5))
         } finally {
             db.close()
             ctx.deleteDatabase(name)

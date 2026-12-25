@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TaskEntity::class, ListEntity::class, GoneEntity::class], version = 5, exportSchema = true)
+@Database(entities = [TaskEntity::class, SubtaskEntity::class, ListEntity::class, GoneEntity::class], version = 6, exportSchema = true)
 abstract class TickDatabase : RoomDatabase() {
     abstract fun dao(): TickDao
 
@@ -57,9 +57,20 @@ abstract class TickDatabase : RoomDatabase() {
             }
         }
 
+        /** Version 6 adds subtasks in a table of their own, so your tasks and lists aren't touched. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `subtasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `taskId` INTEGER NOT NULL, " +
+                        "`title` TEXT NOT NULL, `done` INTEGER NOT NULL, `position` INTEGER NOT NULL, `uid` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_subtasks_taskId` ON `subtasks` (`taskId`)")
+            }
+        }
+
         fun get(context: Context): TickDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TickDatabase::class.java, "tick.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         // Starter lists, so the list chips aren't empty on first open.

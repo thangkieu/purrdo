@@ -87,6 +87,7 @@ private fun TickRootStatusIcons(whiteIcons: Boolean?, onStatusIcons: (Boolean?) 
 @Composable
 fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, onStatusIcons: (Boolean?) -> Unit = {}) {
     val tasks by vm.tasks.collectAsState()
+    val subtasks by vm.subtasks.collectAsState()
     val lists by vm.lists.collectAsState()
     val settings by vm.settings.collectAsState()
     val filter by vm.filter.collectAsState()
@@ -303,7 +304,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             } else "Done: ${t.title}"
             val r = snackbar.showSnackbar(text, actionLabel = "Undo", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) {
-                if (moved != null) vm.update(moved.before) else vm.setDone(t.id, false)
+                if (moved != null) {
+                    vm.update(moved.before)
+                    vm.setSubtasksDone(moved.cleared, true)
+                } else vm.setDone(t.id, false)
             }
         }
         return true
@@ -313,11 +317,11 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     var pendingFromDetail by remember { mutableStateOf(false) }
 
     fun delete(t: TaskEntity) {
-        vm.delete(t)
+        val subtasksGone = vm.delete(t)
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val r = snackbar.showSnackbar("Deleted: ${t.title}", actionLabel = "Undo", duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed) vm.restore(t)
+            if (r == SnackbarResult.ActionPerformed) vm.restore(t, subtasksGone.await())
         }
     }
 
@@ -360,6 +364,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                     if (task == null) {
                         TaskListScreen(
                             tasks = all,
+                            subtasks = subtasks,
                             lists = lists,
                             filter = filter,
                             snackbar = snackbar,
@@ -394,6 +399,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                     } else {
                         DetailScreen(
                             task = task,
+                            subtasks = subtasks[task.id].orEmpty(),
                             lists = lists,
                             sharedScope = this@SharedTransitionLayout,
                             visibilityScope = this@AnimatedContent,
@@ -402,6 +408,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onToggle = { toggle(it) },
                             onAdvance = { vm.setDone(it.id, true) },
                             onDelete = { requestDelete(it, fromDetail = true) },
+                            onAddSubtasks = { vm.addSubtasks(task.id, it) },
+                            onRenameSubtask = { s, title -> vm.renameSubtask(s.id, title) },
+                            onTickSubtasks = { ids, done -> vm.setSubtasksDone(ids, done) },
+                            onDeleteSubtask = { vm.deleteSubtask(it.id) },
                         )
                     }
                 }
@@ -620,7 +630,11 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 title = { Text("Delete this task?") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (t.remind) "\u201C${t.title}\u201D and its reminder will be removed." else "\u201C${t.title}\u201D will be removed.")
+                        val also = listOfNotNull(
+                            subtasks[t.id]?.size?.let { if (it == 1) "its subtask" else "its $it subtasks" },
+                            if (t.remind) "its reminder" else null,
+                        )
+                        Text("\u201C${t.title}\u201D " + (if (also.isEmpty()) "" else "and ${also.joinToString(" and ")} ") + "will be removed.")
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { dontAsk = !dontAsk },
