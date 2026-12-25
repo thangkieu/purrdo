@@ -193,14 +193,12 @@ fun DetailScreen(
                         Icon(Icons.Filled.Delete, contentDescription = "Delete task", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                ) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     val titleStyle = MaterialTheme.typography.headlineMedium.copy(color = MaterialTheme.colorScheme.onSurface)
                     val lineHeight = with(LocalDensity.current) { titleStyle.lineHeight.toDp() }
                     val cursor = SolidColor(MaterialTheme.colorScheme.primary)
                     // The circle sits in a box one title line tall, so it lines up with the first line.
-                    Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
+                    Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) {
                         Box(Modifier.size(width = 26.dp, height = lineHeight), contentAlignment = Alignment.Center) {
                             CheckCircle(checked = draft.done || advanced != null, onToggle = { tick() }, label = draft.title, modifier = Modifier.requiredSize(44.dp))
                         }
@@ -227,7 +225,7 @@ fun DetailScreen(
                         textStyle = notesStyle,
                         cursorBrush = cursor,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        modifier = Modifier.fillMaxWidth().padding(start = 58.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+                        modifier = Modifier.fillMaxWidth().padding(start = 62.dp, end = 24.dp, top = 10.dp, bottom = 18.dp),
                         decorationBox = { inner ->
                             Box {
                                 if (draft.notes.isEmpty()) Text("Add notes", style = notesStyle.copy(color = MaterialTheme.colorScheme.outline))
@@ -256,9 +254,8 @@ fun DetailScreen(
                         onDate = { pickDate = true },
                         onTime = { pickTime = true },
                         onRepeat = { pickRepeat = true },
-                        modifier = Modifier.padding(start = 16.dp, end = 12.dp),
                     )
-                    HorizontalDivider(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HorizontalDivider(Modifier.padding(start = 24.dp, end = 24.dp, top = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     SubtasksPart(
                         subtasks = subtasks,
                         typing = newSubtask,
@@ -266,6 +263,7 @@ fun DetailScreen(
                         onRename = onRenameSubtask,
                         onTick = { s -> onTickSubtasks(listOf(s.id), !s.done) },
                         onDelete = onDeleteSubtask,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                     Spacer(Modifier.height(8.dp))
                 }

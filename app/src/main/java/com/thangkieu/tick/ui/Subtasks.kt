@@ -57,9 +57,10 @@ fun SubtasksPart(
     onRename: (SubtaskEntity, String) -> Unit,
     onTick: (SubtaskEntity) -> Unit,
     onDelete: (SubtaskEntity) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
+    Column(modifier.fillMaxWidth().animateContentSize()) {
         if (subtasks.isNotEmpty()) {
             Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Subtasks", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

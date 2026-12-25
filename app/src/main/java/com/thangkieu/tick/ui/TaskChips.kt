@@ -1,14 +1,16 @@
 package com.thangkieu.tick.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -40,9 +42,9 @@ private val offsets = listOf(0 to "On time", 10 to "10 min before", 60 to "1 hou
 
 /**
  * A task's date, time, reminder, repeat, list and priority as small buttons under its title.
+ * The date has a row of its own; the rest share one that scrolls sideways.
  * One that is set is filled and says what it's set to; the others are outlined and say what they're for.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskChips(
     task: TaskEntity,
@@ -59,39 +61,45 @@ fun TaskChips(
     val day = task.dueDate?.let { LocalDate.ofEpochDay(it) }
     val rule = Repeat.decode(task.repeatRule)
     val list = lists.firstOrNull { it.id == task.listId }
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TaskChip("Date", day?.let { formatDay(it, today) }, Icons.Filled.DateRange, onDate, flash = dateFlash)
-        TaskChip("Time", task.dueMinute?.let { formatMinute(it) }, TickIcons.Clock, onTime)
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            val on = task.remind && day != null
-            val text = offsets.firstOrNull { it.first == task.remindOffset }?.second ?: "On time"
-            // A reminder needs a date, and picking one turns the reminder on.
-            TaskChip("Reminder", if (on) text else null, Icons.Filled.Notifications, { if (day == null) onDate() else menu = true })
-            TickMenu(menu, { menu = false }) {
-                MenuRow("No reminder", selected = !on, onClick = { onChange(task.copy(remind = false)); menu = false })
-                MenuDivider()
-                offsets.forEach { (min, label) ->
-                    MenuRow(label, selected = on && task.remindOffset == min, onClick = { onChange(task.copy(remind = true, remindOffset = min)); menu = false })
+    // The page's own edge, so a button that doesn't fit runs off the screen and shows there is more.
+    val edge = 20.dp
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = edge)) {
+            TaskChip("Date", day?.let { formatDay(it, today) }, Icons.Filled.DateRange, onDate, flash = dateFlash)
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TaskChip("Time", task.dueMinute?.let { formatMinute(it) }, TickIcons.Clock, onTime)
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                val on = task.remind && day != null
+                val text = offsets.firstOrNull { it.first == task.remindOffset }?.second ?: "On time"
+                // A reminder needs a date, and picking one turns the reminder on.
+                TaskChip("Reminder", if (on) text else null, Icons.Filled.Notifications, { if (day == null) onDate() else menu = true })
+                TickMenu(menu, { menu = false }) {
+                    MenuRow("No reminder", selected = !on, onClick = { onChange(task.copy(remind = false)); menu = false })
+                    MenuDivider()
+                    offsets.forEach { (min, label) ->
+                        MenuRow(label, selected = on && task.remindOffset == min, onClick = { onChange(task.copy(remind = true, remindOffset = min)); menu = false })
+                    }
                 }
             }
-        }
-        TaskChip("Repeat", rule?.short(), TickIcons.Repeat, onRepeat, spoken = rule?.describe(day))
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            TaskChip("List", list?.name, TickIcons.ListIcon, { menu = true }) { if (list != null) ListMark(list, size = 10.dp) }
-            TickMenu(menu, { menu = false }) {
-                MenuRow("None", selected = task.listId == null, leading = { EmptyDot() }, onClick = { onChange(task.copy(listId = null)); menu = false })
-                MenuDivider()
-                lists.forEach { l ->
-                    MenuRow(l.name, selected = task.listId == l.id, leading = { ListMark(l, size = 10.dp) }, onClick = { onChange(task.copy(listId = l.id)); menu = false })
+            TaskChip("Repeat", rule?.short(), TickIcons.Repeat, onRepeat, spoken = rule?.describe(day))
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                TaskChip("List", list?.name, TickIcons.ListIcon, { menu = true }) { if (list != null) ListMark(list, size = 10.dp) }
+                TickMenu(menu, { menu = false }) {
+                    MenuRow("None", selected = task.listId == null, leading = { EmptyDot() }, onClick = { onChange(task.copy(listId = null)); menu = false })
+                    MenuDivider()
+                    lists.forEach { l ->
+                        MenuRow(l.name, selected = task.listId == l.id, leading = { ListMark(l, size = 10.dp) }, onClick = { onChange(task.copy(listId = l.id)); menu = false })
+                    }
                 }
             }
-        }
-        Box {
-            var menu by remember { mutableStateOf(false) }
-            TaskChip("Priority", if (task.priority > 0) Priority.label(task.priority) else null, TickIcons.FlagOutline, { menu = true }) { PriorityFlag(task.priority, size = 18.dp) }
-            PriorityMenu(menu, task.priority, { menu = false }) { onChange(task.copy(priority = it)) }
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                TaskChip("Priority", if (task.priority > 0) Priority.label(task.priority) else null, TickIcons.FlagOutline, { menu = true }) { PriorityFlag(task.priority, size = 18.dp) }
+                PriorityMenu(menu, task.priority, { menu = false }) { onChange(task.copy(priority = it)) }
+            }
         }
     }
 }
