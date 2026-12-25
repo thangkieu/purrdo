@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class, ExperimentalMaterial3Api::class)
 
 package com.thangkieu.tick.ui
 
@@ -14,9 +14,11 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
@@ -141,6 +144,7 @@ fun TaskListScreen(
     onOpen: (TaskEntity) -> Unit,
     onNewTask: () -> Unit,
     onNewList: () -> Unit,
+    onEditList: (ListEntity) -> Unit,
     onDeleteList: (Long) -> Unit,
     askBeforeDelete: Boolean,
     showCompleted: Boolean,
@@ -284,7 +288,7 @@ fun TaskListScreen(
         ) {
             item(key = "fold", contentType = "fold") { Spacer(Modifier.height(with(density) { header.range.toDp() })) }
             if (filter == Filter.All) {
-                item(key = "lists", contentType = "lists") { ListTiles(lists, tasks, { go(Filter.InList(it)) }, onNewList, Modifier.animateItem()) }
+                item(key = "lists", contentType = "lists") { ListTiles(lists, tasks, { go(Filter.InList(it)) }, onEditList, onNewList, Modifier.animateItem()) }
             }
             if (open.isEmpty()) {
                 item(key = "empty") {
@@ -367,6 +371,11 @@ fun TaskListScreen(
                     PhotoButton(Icons.Filled.MoreVert, "List options") { menu = true }
                     TickMenu(menu, { menu = false }) {
                         MenuRow(
+                            "Edit list",
+                            leading = { Icon(Icons.Filled.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
+                            onClick = { menu = false; listsById[filter.id]?.let(onEditList) },
+                        )
+                        MenuRow(
                             "Delete list",
                             color = MaterialTheme.colorScheme.error,
                             leading = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp)) },
@@ -399,11 +408,12 @@ fun TaskListScreen(
     }
 }
 
-/** Your lists, two to a row, with how many tasks each has and the first one waiting. */
+/** Your lists, two to a row, with how many tasks each has and the first one waiting. Hold one to edit it. */
 @Composable
-private fun ListTiles(lists: List<ListEntity>, tasks: List<TaskEntity>, onList: (Long) -> Unit, onNewList: () -> Unit, modifier: Modifier = Modifier) {
+private fun ListTiles(lists: List<ListEntity>, tasks: List<TaskEntity>, onList: (Long) -> Unit, onEdit: (ListEntity) -> Unit, onNewList: () -> Unit, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(24.dp)
+    val haptics = LocalHapticFeedback.current
     Column(modifier.fillMaxWidth().padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         (lists + null).chunked(2).forEach { pair ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -415,7 +425,10 @@ private fun ListTiles(lists: List<ListEntity>, tasks: List<TaskEntity>, onList: 
                             .clip(shape)
                             .background(scheme.panel().let { if (l == null) it.copy(alpha = it.alpha * 0.5f) else it })
                             .border(1.dp, scheme.panelEdge(), shape)
-                            .clickable { if (l == null) onNewList() else onList(l.id) }
+                            .combinedClickable(
+                                onLongClickLabel = if (l == null) null else "Edit list",
+                                onLongClick = if (l == null) null else ({ haptics.performHapticFeedback(HapticFeedbackType.LongPress); onEdit(l) }),
+                            ) { if (l == null) onNewList() else onList(l.id) }
                             .heightIn(min = 78.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
@@ -428,7 +441,7 @@ private fun ListTiles(lists: List<ListEntity>, tasks: List<TaskEntity>, onList: 
                         } else {
                             val waiting = sortOpen(tasks.filter { !it.done && it.listId == l.id }, SortMode.DateTime)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ListDot(l.color, size = 12.dp)
+                                ListMark(l, size = 12.dp)
                                 Text(l.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Text(waiting.size.toString(), style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
                             }
@@ -659,7 +672,7 @@ private fun TaskRow(
                 if (shownList != null || task.remind || rule != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (shownList != null) {
-                            ListDot(shownList.color)
+                            ListMark(shownList)
                             Text(shownList.name, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         }
                         if (rule != null) {
@@ -746,14 +759,10 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
         else -> "Tap +, or hold the mic and talk."
     }
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 8.dp)
-            .background(scheme.panel(), shape)
-            .border(1.dp, scheme.panelEdge(), shape)
-            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 24.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 38.dp, bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         PlayCat(Modifier.width(190.dp).aspectRatio(840f / 649f))

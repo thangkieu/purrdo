@@ -92,6 +92,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
 
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var newTask by rememberSaveable { mutableStateOf(false) }
+    var editList by rememberSaveable { mutableStateOf<Long?>(null) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var colours by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf(false) }
@@ -363,6 +364,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onPhotos = { if (s.photos.isEmpty()) choosePhoto() else photos = true },
                             header = header,
                             onNewList = { newList = true },
+                            onEditList = { editList = it.id },
                             onDeleteList = { id -> vm.deleteList(id) },
                             askBeforeDelete = s.confirmDelete,
                             showCompleted = s.showCompleted,
@@ -465,9 +467,17 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             )
         }
         if (newList) {
-            NewListSheet(
+            ListSheet(
+                list = null,
                 onDismiss = { newList = false },
-                onCreate = { name, color -> vm.addList(name, color) { id -> vm.setFilter(Filter.InList(id)) } },
+                onSave = { name, color, icon -> vm.addList(name, color, icon) { id -> vm.setFilter(Filter.InList(id)) } },
+            )
+        }
+        editList?.let { id -> lists.firstOrNull { it.id == id } }?.let { l ->
+            ListSheet(
+                list = l,
+                onDismiss = { editList = null },
+                onSave = { name, color, icon -> vm.updateList(l.copy(name = name, color = color, icon = icon)) },
             )
         }
         if (colours) {

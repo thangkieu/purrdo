@@ -89,10 +89,15 @@ class TickRepository private constructor(private val context: Context) {
         changed()
     }
 
-    suspend fun addList(name: String, color: Int): Long {
-        val id = dao.insertList(ListEntity(name = name, color = color, position = dao.maxListPosition() + 1))
+    suspend fun addList(name: String, color: Int, icon: String? = null): Long {
+        val id = dao.insertList(ListEntity(name = name, color = color, icon = icon, position = dao.maxListPosition() + 1))
         changed()
         return id
+    }
+
+    suspend fun updateList(list: ListEntity) {
+        dao.updateList(list)
+        changed()
     }
 
     suspend fun deleteList(id: Long) {

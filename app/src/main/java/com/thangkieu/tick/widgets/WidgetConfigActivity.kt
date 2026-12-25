@@ -34,9 +34,10 @@ import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
+import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.TickRepository
-import com.thangkieu.tick.ui.ListDot
+import com.thangkieu.tick.ui.ListMark
 import com.thangkieu.tick.ui.TickTheme
 import kotlinx.coroutines.launch
 
@@ -75,7 +76,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                 items(options, key = { it.first.key() }) { (f, label) ->
                                     Option(
                                         label = label,
-                                        dot = (f as? WidgetFilter.InList)?.let { l -> lists.firstOrNull { it.id == l.id }?.color },
+                                        list = (f as? WidgetFilter.InList)?.let { l -> lists.firstOrNull { it.id == l.id } },
                                         selected = f == current,
                                     ) {
                                         lifecycleScope.launch {
@@ -98,7 +99,7 @@ class WidgetConfigActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Option(label: String, dot: Int?, selected: Boolean, onClick: () -> Unit) {
+private fun Option(label: String, list: ListEntity?, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
@@ -108,7 +109,7 @@ private fun Option(label: String, dot: Int?, selected: Boolean, onClick: () -> U
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = selected, onClick = onClick)
             Spacer(Modifier.width(6.dp))
-            if (dot != null) { ListDot(dot); Spacer(Modifier.width(8.dp)) }
+            if (list != null) { ListMark(list); Spacer(Modifier.width(8.dp)) }
             Text(label, style = MaterialTheme.typography.bodyLarge)
         }
     }

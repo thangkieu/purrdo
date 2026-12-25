@@ -30,7 +30,7 @@ object BackupFormat {
         root.put("savedAt", data.savedAt)
         root.put("lists", JSONArray().apply {
             data.lists.forEach { l ->
-                put(JSONObject().put("id", l.id).put("name", l.name).put("color", l.color).put("position", l.position))
+                put(JSONObject().put("id", l.id).put("name", l.name).put("color", l.color).put("position", l.position).put("icon", l.icon ?: JSONObject.NULL))
             }
         })
         root.put("tasks", JSONArray().apply {
@@ -83,7 +83,7 @@ object BackupFormat {
         val lists = root.getJSONArray("lists").let { a ->
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
-                ListEntity(id = o.getLong("id"), name = o.getString("name"), color = o.getInt("color"), position = o.optInt("position"))
+                ListEntity(id = o.getLong("id"), name = o.getString("name"), color = o.getInt("color"), position = o.optInt("position"), icon = o.optStringOrNull("icon"))
             }
         }
         val listIds = lists.map { it.id }.toSet()

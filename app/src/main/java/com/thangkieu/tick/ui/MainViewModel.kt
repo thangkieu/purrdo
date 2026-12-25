@@ -79,10 +79,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun restore(task: TaskEntity) = viewModelScope.launch { repo.restore(task) }
 
-    fun addList(name: String, color: Int, then: (Long) -> Unit = {}) = viewModelScope.launch {
-        val id = repo.addList(name.trim(), color)
+    fun addList(name: String, color: Int, icon: String?, then: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = repo.addList(name.trim(), color, icon)
         then(id)
     }
+
+    fun updateList(list: ListEntity) = viewModelScope.launch { repo.updateList(list) }
 
     fun deleteList(id: Long) = viewModelScope.launch {
         if (_filter.value == Filter.InList(id)) _filter.value = Filter.All
