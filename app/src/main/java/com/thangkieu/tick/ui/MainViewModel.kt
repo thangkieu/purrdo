@@ -27,6 +27,8 @@ import com.thangkieu.tick.data.BackupFormat
 import com.thangkieu.tick.data.DriveAuth
 import com.thangkieu.tick.data.DriveBackup
 import com.thangkieu.tick.data.DriveFile
+import com.thangkieu.tick.data.DriveSync
+import com.thangkieu.tick.data.SyncWorker
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -228,22 +230,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // Google Drive. Each step takes a token from Google first; the screen shows Google's permission page when needed.
 
-    suspend fun driveAuth(): DriveAuth = DriveBackup.authorize(app)
+    suspend fun driveAuth(pick: Boolean): DriveAuth = DriveBackup.authorize(app, pick)
 
-    private fun driveProblem(e: Throwable): String = when {
-        e is com.thangkieu.tick.data.DriveError && (e.code == 401 || e.code == 403) ->
-            "Google Drive turned Purrdo away (code ${e.code}). Try Disconnect, then Connect again."
-        e is com.thangkieu.tick.data.DriveError -> "Google Drive had a problem (code ${e.code}). Try again in a bit."
-        else -> "Purrdo couldn't reach Google Drive. Check your connection and try again."
-    }
-
-    /** Finishes connecting: remembers the account, turns the weekly backup on and saves the first copy. Null when all went well. */
+    /** Finishes connecting: remembers the account, saves the first copy, then turns sync on. Null when all went well. */
     suspend fun driveConnect(token: String): String? = withContext(Dispatchers.IO) {
         runCatching {
             DriveBackup.folder(token)
             repo.settingsStore.setDriveConnected(DriveBackup.email(token))
-        }.exceptionOrNull()?.let { return@withContext driveProblem(it) }
-        driveBackupNow(token)
+        }.exceptionOrNull()?.let { return@withContext DriveBackup.problem(it) }
+        driveSyncOn(token)
+    }
+
+    /** Turns sync on. It saves a backup first, so there's a way back if two phones' tasks shouldn't have been joined. */
+    suspend fun driveSyncOn(token: String): String? = withContext(Dispatchers.IO) {
+        driveBackupNow(token)?.let { return@withContext it }
+        repo.settingsStore.setDriveSync(true)
+        SyncWorker.keepGoing(app)
+        driveSyncNow(token)
+    }
+
+    fun driveSyncOff() = viewModelScope.launch {
+        SyncWorker.stop(app)
+        repo.settingsStore.setDriveSync(false)
+    }
+
+    /** Syncs now. Null when it went through, otherwise what to tell you. */
+    suspend fun driveSyncNow(token: String? = null): String? {
+        val problem = DriveSync.run(app, token)
+        // Another phone may have deleted the list you're looking at.
+        val open = _filter.value
+        if (open is Filter.InList && repo.allLists().none { it.id == open.id }) _filter.value = Filter.All
+        return problem
+    }
+
+    /** Runs while Purrdo is on screen: syncs when it opens, then every minute. */
+    suspend fun watchSync() {
+        if (repo.settingsStore.current().syncOn) SyncWorker.keepGoing(app)
+        while (true) {
+            driveSyncNow()
+            delay(60_000)
+        }
     }
 
     /** Saves a backup to Drive now. Null when it went through, otherwise what to tell you. */
@@ -252,12 +278,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val data = repo.backupData()
             val count = DriveBackup.upload(token, data)
             repo.settingsStore.setDriveSaved(data.savedAt, count)
-        }.exceptionOrNull()?.let { driveProblem(it) }
+        }.exceptionOrNull()?.let { DriveBackup.problem(it) }
     }
 
     /** The backups in your Drive folder, newest first, or the problem. */
     suspend fun driveList(token: String): Result<List<DriveFile>> = withContext(Dispatchers.IO) {
-        runCatching { DriveBackup.list(token) }.recoverCatching { throw Exception(driveProblem(it)) }
+        runCatching { DriveBackup.list(token) }.recoverCatching { throw Exception(DriveBackup.problem(it)) }
     }
 
     suspend fun driveRead(token: String, id: String): BackupData? = withContext(Dispatchers.IO) {
@@ -266,10 +292,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDriveWeekly(on: Boolean) = viewModelScope.launch { repo.settingsStore.setDriveWeekly(on) }
 
-    /** Lets go of Drive. The backups already in Drive stay there. */
+    /**
+     * Lets go of Drive on this phone. What's in Drive stays there. Google's permission stays too, because taking it
+     * back would also stop your other phones.
+     */
     suspend fun driveDisconnect() = withContext(Dispatchers.IO) {
-        val auth = DriveBackup.authorize(app)
-        if (auth is DriveAuth.Token) DriveBackup.revoke(auth.token)
+        SyncWorker.stop(app)
         repo.settingsStore.clearDrive()
     }
 

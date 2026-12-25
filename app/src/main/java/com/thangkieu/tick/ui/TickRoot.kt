@@ -218,8 +218,10 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     var driveLoading by remember { mutableStateOf<String?>(null) }
     fun runDrive(step: DriveStep, token: String) = scope.launch {
         when (step) {
-            DriveStep.Connect -> toast(vm.driveConnect(token) ?: "Google Drive connected. First backup saved.")
+            DriveStep.Connect -> toast(vm.driveConnect(token) ?: "Google Drive connected. Your tasks are backed up and in sync.")
             DriveStep.BackupNow -> toast(vm.driveBackupNow(token) ?: "Backed up to Drive")
+            DriveStep.SyncOn -> toast(vm.driveSyncOn(token) ?: "Sync is on. Turn it on on your other phones too.")
+            DriveStep.SyncNow -> toast(vm.driveSyncNow(token) ?: "Synced")
             DriveStep.Restore -> vm.driveList(token).fold(
                 onSuccess = { colours = false; driveToken = token; driveFiles = it },
                 onFailure = { toast(it.message ?: "Purrdo couldn't read your Drive backups") },
@@ -241,7 +243,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
         if (driveBusy) return
         driveBusy = true
         scope.launch {
-            when (val a = vm.driveAuth()) {
+            when (val a = vm.driveAuth(pick = step == DriveStep.Connect)) {
                 is com.thangkieu.tick.data.DriveAuth.Token -> { runDrive(step, a.token) }
                 is com.thangkieu.tick.data.DriveAuth.NeedsYou -> {
                     driveAfter = step
@@ -271,6 +273,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     val look = photo.look
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.watchPhotos() } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.watchSync() } }
     // Each list keeps its own place, also while a task is open.
     val header = remember { HeaderState() }
     header.list = rememberSaveable(filter, saver = LazyListState.Saver) { LazyListState() }
@@ -519,10 +522,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onDriveDisconnect = {
                     if (!driveBusy) {
                         driveBusy = true
-                        scope.launch { vm.driveDisconnect(); driveBusy = false; toast("Google Drive disconnected. Your backups stay in Drive.") }
+                        scope.launch { vm.driveDisconnect(); driveBusy = false; toast("Google Drive disconnected on this phone. Your backups stay in Drive.") }
                     }
                 },
                 onDriveWeekly = vm::setDriveWeekly,
+                onDriveSync = { on -> if (on) startDrive(DriveStep.SyncOn) else vm.driveSyncOff() },
+                onDriveSyncNow = { startDrive(DriveStep.SyncNow) },
                 onDriveBackupNow = { startDrive(DriveStep.BackupNow) },
                 onDriveRestore = { startDrive(DriveStep.Restore) },
                 hasSafetyCopy = hasSafetyCopy,
@@ -585,6 +590,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                     Text(
                         "From $when_. It has ${n(data.tasks.size, "task")} and ${n(data.lists.size, "list")}. " +
                             "It replaces the ${n(tasks?.size ?: 0, "task")} and ${n(lists.size, "list")} on your phone now." +
+                            (if (s.syncOn) " Your other synced phones change too." else "") +
                             if (pendingFromSafety) "" else " Purrdo saves your current tasks to a backup first, so you can go back.",
                     )
                 },
@@ -647,7 +653,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
 }
 
 /** What to do with Drive once Google has given Purrdo a token. */
-private enum class DriveStep { Connect, BackupNow, Restore }
+private enum class DriveStep { Connect, SyncOn, SyncNow, BackupNow, Restore }
 
 private fun toastNow(context: android.content.Context, text: String) =
     android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()

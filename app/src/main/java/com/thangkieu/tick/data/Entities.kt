@@ -25,6 +25,10 @@ data class TaskEntity(
     val repeatRule: String? = null,
     /** 0 none, 1 low, 2 medium, 3 high. */
     @ColumnInfo(defaultValue = "0") val priority: Int = 0,
+    /** The task's id on every phone it syncs to; [id] is only this phone's. */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
+    /** When it last changed, so the later change wins when two phones changed it. */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
 @Entity(tableName = "lists")
@@ -36,4 +40,12 @@ data class ListEntity(
     val position: Int = 0,
     /** The key of the list's icon, or null for just the colour dot. */
     val icon: String? = null,
+    /** The list's id on every phone it syncs to. */
+    @ColumnInfo(defaultValue = "") val uid: String = "",
+    /** When it last changed. 0 for a starter list you haven't touched. */
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
+
+/** A deleted task or list, remembered so another phone's copy doesn't bring it back. */
+@Entity(tableName = "gone")
+data class GoneEntity(@PrimaryKey val uid: String, val at: Long)

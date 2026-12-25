@@ -36,8 +36,8 @@
 
     <main class="wrap legal">
         <h1>Privacy policy</h1>
-        <p class="meta">Purrdo for Android. Last updated 16 December 2026.</p>
-        <p>Purrdo is a todo app made by Thang Kieu (Jay). This policy explains what Purrdo stores, what leaves your phone, and the choices you have. In short: your tasks stay on your phone unless you choose to back them up, and Purrdo has no account, no ads and no analytics.</p>
+        <p class="meta">Purrdo for Android. Last updated 25 December 2026.</p>
+        <p>Purrdo is a todo app made by Thang Kieu (Jay). This policy explains what Purrdo stores, what leaves your phone, and the choices you have. In short: your tasks stay on your phone unless you choose to back them up or sync them, and Purrdo has no account, no ads and no analytics.</p>
 
         <h2>What Purrdo stores on your phone</h2>
         <ul>
@@ -51,7 +51,7 @@
         <ul>
           <li><strong>Notifications and alarms:</strong> to remind you about tasks at the time you set, and to set reminders again after your phone restarts. Reminders are made on the phone.</li>
           <li><strong>Microphone:</strong> only while you hold the talk button, to turn your speech into text.</li>
-          <li><strong>Internet:</strong> only for Google Drive backup, when you turn it on.</li>
+          <li><strong>Internet:</strong> only for Google Drive backup and sync, when you turn them on. Purrdo also checks whether the phone is online, so it only syncs when it can.</li>
         </ul>
 
         <h2>Speech and on-device AI</h2>
@@ -64,17 +64,18 @@
           <li><strong>Android backup:</strong> if Android's own backup is turned on for your phone, Android may include Purrdo's data in your device backup to your Google account. This is run by Android and Google, not by Purrdo, and you control it in your phone's settings.</li>
         </ul>
 
-        <h2>Google Drive backup and Google user data</h2>
-        <p>Drive backup is off until you turn it on in Purrdo's settings and choose a Google account. Purrdo then asks Google for one permission, <code>drive.file</code>. This lets Purrdo see and change only the files and folders that Purrdo itself creates in your Drive. Purrdo can't see any of your other Drive files.</p>
+        <h2>Google Drive backup, sync and Google user data</h2>
+        <p>Drive backup and sync are off until you turn them on in Purrdo's settings and choose a Google account. Purrdo then asks Google for one permission, <code>drive.file</code>. This lets Purrdo see and change only the files and folders that Purrdo itself creates in your Drive. Purrdo can't see any of your other Drive files.</p>
         <p>With that permission, Purrdo:</p>
         <ul>
           <li>Creates a folder called "Purrdo backups" in your Drive.</li>
           <li>Saves backup files there, each holding your tasks, lists and settings (not your background photo), and deletes the oldest so the last five stay.</li>
           <li>Lists and reads those backup files when you choose to restore one.</li>
+          <li>With sync on, saves one sync file for each of your phones in the same folder, holding your tasks, your lists, and the ids and times of ones you deleted. Purrdo updates and reads these files while it is open and in the background, so your phones stay the same.</li>
         </ul>
-        <p>These files go straight from your phone to your own Google Drive. Purrdo has no server of its own, and the developer never receives, sees or stores your Google data or your tasks. Purrdo doesn't use your Google data for ads, doesn't sell it, doesn't share it with anyone, and doesn't use it to train AI models. Google's sign-in on your phone gives Purrdo a short-lived access token for Drive, which Purrdo uses only for these backups.</p>
+        <p>These files go straight from your phone to your own Google Drive. Purrdo has no server of its own, and the developer never receives, sees or stores your Google data or your tasks. Purrdo doesn't use your Google data for ads, doesn't sell it, doesn't share it with anyone, and doesn't use it to train AI models. Google's sign-in on your phone gives Purrdo a short-lived access token for Drive, which Purrdo uses only for these backups and sync files.</p>
         <p>Purrdo's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
-        <p>You can stop Drive backup at any time with "Disconnect" in Purrdo's settings. You can also remove Purrdo's access in your Google Account's security settings. Disconnecting doesn't delete backups already in your Drive; you can delete the "Purrdo backups" folder in Drive yourself.</p>
+        <p>You can stop Drive backup and sync on a phone at any time with "Disconnect" in Purrdo's settings, or turn off only sync. Google keeps the permission, so your other phones carry on; to remove it for all of them, remove Purrdo's access in your Google Account's security settings. Disconnecting doesn't delete files already in your Drive; you can delete the "Purrdo backups" folder in Drive yourself.</p>
 
         <h2>What Purrdo doesn't do</h2>
         <ul>

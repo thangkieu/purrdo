@@ -1,10 +1,12 @@
 package com.thangkieu.tick.data
 
+import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
@@ -24,6 +26,9 @@ import kotlin.coroutines.resumeWithException
 /** One Purrdo backup file in Drive. The counts come from labels Purrdo puts on the file when it saves it. */
 data class DriveFile(val id: String, val name: String, val createdAt: Long, val tasks: Int?, val lists: Int?)
 
+/** One phone's sync file. [md5] changes whenever that phone sends something new. */
+data class SyncFile(val id: String, val device: String, val md5: String?)
+
 /** What came back when Purrdo asked Google for Drive access. */
 sealed interface DriveAuth {
     data class Token(val token: String) : DriveAuth
@@ -35,7 +40,7 @@ sealed interface DriveAuth {
 class DriveError(val code: Int, message: String) : Exception(message)
 
 /**
- * Backups in your Google Drive. Purrdo asks only for drive.file, so it can see the files and the folder it makes
+ * Backups and sync files in your Google Drive. Purrdo asks only for drive.file, so it can see the files and the folder it makes
  * and nothing else in your Drive. Everything goes straight from the phone to Google; there's no Purrdo server.
  */
 object DriveBackup {
@@ -44,13 +49,19 @@ object DriveBackup {
     const val KEEP = 5
     private const val API = "https://www.googleapis.com/drive/v3"
     private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id"
+    private const val UPDATE = "https://www.googleapis.com/upload/drive/v3/files/%s?uploadType=media&fields=id"
     private const val FOLDER_TYPE = "application/vnd.google-apps.folder"
 
-    private fun request() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
-
-    /** Asks Google for a Drive token. Once you've said yes, this comes back without showing anything. */
-    suspend fun authorize(context: Context): DriveAuth = try {
-        val r: AuthorizationResult = Identity.getAuthorizationClient(context).authorize(request()).await()
+    /**
+     * Asks Google for a Drive token. Once you've said yes, this comes back without showing anything. It asks for the
+     * account you connected, so your tasks never go to another account on the phone. [pick] lets you choose the account.
+     */
+    suspend fun authorize(context: Context, pick: Boolean = false): DriveAuth = try {
+        val request = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE)))
+        val email = SettingsStore(context).current().driveEmail
+        if (pick) request.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT)
+        else if (email != null) request.setAccount(Account(email, "com.google"))
+        val r: AuthorizationResult = Identity.getAuthorizationClient(context).authorize(request.build()).await()
         val pending = r.pendingIntent
         val token = r.accessToken
         when {
@@ -82,6 +93,19 @@ object DriveBackup {
         else -> "Purrdo couldn't connect to Google Drive (Google's code ${e.statusCode})."
     }
 
+    /** Drops a token Google no longer accepts, so the next [authorize] gets a new one. */
+    suspend fun forget(context: Context, token: String) {
+        runCatching { Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(token).build()).await() }
+    }
+
+    /** What to tell you when talking to Drive went wrong. */
+    fun problem(e: Throwable): String = when {
+        e is DriveError && (e.code == 401 || e.code == 403) ->
+            "Google Drive turned Purrdo away (code ${e.code}). Try Disconnect, then Connect again."
+        e is DriveError -> "Google Drive had a problem (code ${e.code}). Try again in a bit."
+        else -> "Purrdo couldn't reach Google Drive. Check your connection and try again."
+    }
+
     /** The email of the Google account, to show in Settings. Null if Google doesn't say. */
     suspend fun email(token: String): String? = withContext(Dispatchers.IO) {
         runCatching { JSONObject(call("GET", "$API/about?fields=user(emailAddress)", token)).getJSONObject("user").optString("emailAddress").ifBlank { null } }.getOrNull()
@@ -104,19 +128,56 @@ object DriveBackup {
             .put("mimeType", "application/json")
             .put("parents", org.json.JSONArray().put(folder))
             .put("appProperties", JSONObject().put("app", "purrdo").put("tasks", data.tasks.size.toString()).put("lists", data.lists.size.toString()))
+        create(token, meta, BackupFormat.toJson(data))
+        val all = list(token, folder)
+        all.drop(KEEP).forEach { runCatching { call("DELETE", "$API/files/${it.id}", token) } }
+        minOf(all.size, KEEP)
+    }
+
+    private fun create(token: String, meta: JSONObject, content: String) {
         val boundary = "purrdo" + System.currentTimeMillis()
         val body = buildString {
             append("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n")
             append(meta.toString())
             append("\r\n--$boundary\r\nContent-Type: application/json\r\n\r\n")
-            append(BackupFormat.toJson(data))
+            append(content)
             append("\r\n--$boundary--\r\n")
         }.toByteArray()
         call("POST", UPLOAD, token, body, "multipart/related; boundary=$boundary")
-        val all = list(token, folder)
-        all.drop(KEEP).forEach { runCatching { call("DELETE", "$API/files/${it.id}", token) } }
-        minOf(all.size, KEEP)
     }
+
+    /** Every phone's sync file, wherever in Drive it is now. */
+    fun syncFiles(token: String): List<SyncFile> {
+        val q = "appProperties has { key='kind' and value='sync' } and trashed = false"
+        val found = mutableListOf<SyncFile>()
+        var page = ""
+        do {
+            val o = JSONObject(call("GET", "$API/files?q=${enc(q)}&orderBy=createdTime&pageSize=100&spaces=drive&fields=nextPageToken,files(id,md5Checksum,appProperties)$page", token))
+            o.getJSONArray("files").objects().mapTo(found) {
+                SyncFile(it.getString("id"), it.getJSONObject("appProperties").optString("device"), it.optString("md5Checksum").ifBlank { null })
+            }
+            val next = o.optString("nextPageToken")
+            page = "&pageToken=" + enc(next)
+        } while (next.isNotBlank())
+        return found
+    }
+
+    /** Writes this phone's sync file: over [id], or a new one when it has none yet. */
+    suspend fun saveSyncFile(token: String, id: String?, device: String, json: String) {
+        if (id != null) {
+            // Not every HTTP stack lets PATCH through, so say it in a header, as Google allows.
+            call("POST", UPDATE.format(id), token, json.toByteArray(), "application/json", override = "PATCH")
+            return
+        }
+        val meta = JSONObject()
+            .put("name", "purrdo-sync-${device.take(8)}.json")
+            .put("mimeType", "application/json")
+            .put("parents", org.json.JSONArray().put(folder(token)))
+            .put("appProperties", JSONObject().put("app", "purrdo").put("kind", "sync").put("device", device))
+        create(token, meta, json)
+    }
+
+    fun text(token: String, id: String): String = call("GET", "$API/files/$id?alt=media", token)
 
     /** The backups in the folder, newest first. */
     suspend fun list(token: String, folderId: String? = null): List<DriveFile> = withContext(Dispatchers.IO) {
@@ -140,22 +201,18 @@ object DriveBackup {
 
     /** Downloads one backup. Null when it isn't a Purrdo backup. */
     suspend fun read(token: String, id: String): BackupData? = withContext(Dispatchers.IO) {
-        BackupFormat.fromJson(call("GET", "$API/files/$id?alt=media", token))
-    }
-
-    /** Tells Google that Purrdo no longer has access. Your backups stay in Drive. */
-    suspend fun revoke(token: String) = withContext(Dispatchers.IO) {
-        runCatching { call("POST", "https://oauth2.googleapis.com/revoke?token=${enc(token)}", null, ByteArray(0), "application/x-www-form-urlencoded") }
+        BackupFormat.fromJson(text(token, id))
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
-    private fun call(method: String, url: String, token: String?, body: ByteArray? = null, type: String? = null): String {
+    private fun call(method: String, url: String, token: String?, body: ByteArray? = null, type: String? = null, override: String? = null): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
             c.requestMethod = method
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
+            if (override != null) c.setRequestProperty("X-HTTP-Method-Override", override)
             if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
                 c.doOutput = true

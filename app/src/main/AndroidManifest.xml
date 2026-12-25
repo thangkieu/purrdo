@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Only for Google Drive backups, which you turn on yourself in Settings. -->
+    <!-- Only for Google Drive backup and sync, which you turn on yourself in Settings. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
