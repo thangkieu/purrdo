@@ -66,6 +66,7 @@ import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.Repeat
 import com.thangkieu.tick.data.SubtaskEntity
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.data.withEdits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.luminance
@@ -80,7 +81,8 @@ fun DetailScreen(
     sharedScope: SharedTransitionScope,
     visibilityScope: AnimatedVisibilityScope,
     onBack: () -> Unit,
-    onSave: (TaskEntity) -> Unit,
+    /** Saves what differs between the two. */
+    onSave: (was: TaskEntity, now: TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit,
     /** Ticks a repeating task: it moves to its next date, and the result says from where to where. */
     onAdvance: (TaskEntity) -> kotlinx.coroutines.Deferred<com.thangkieu.tick.data.Advanced?>,
@@ -91,6 +93,8 @@ fun DetailScreen(
     onDeleteSubtask: (SubtaskEntity) -> Unit,
 ) {
     var draft by remember(task.id) { mutableStateOf(task) }
+    // What the draft started from: the task as last read or saved. Only what differs from it is your edit.
+    var base by remember(task.id) { mutableStateOf(task) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     // A subtask being typed that isn't in the list yet.
@@ -98,16 +102,24 @@ fun DetailScreen(
     var pickRepeat by remember { mutableStateOf(false) }
     val today = LocalDate.now()
 
-    // Keep done state in step with the list, but keep the user's edits.
-    LaunchedEffect(task.done) { draft = draft.copy(done = task.done, doneAt = task.doneAt) }
-    // Ticking a repeating task moves its date; take the new date so the move isn't saved over.
-    LaunchedEffect(task.dueDate, task.repeatRule) { draft = draft.copy(dueDate = task.dueDate, repeatRule = task.repeatRule) }
+    // The task can change while it's open: ticked, moved to its next date, or edited on another phone.
+    // Take that over, and keep only your own unsaved edits.
+    LaunchedEffect(task) {
+        draft = task.withEdits(base, draft)
+        base = task
+    }
     // Save edits shortly after typing stops.
     var savedCount by remember { mutableStateOf(0) }
     var showSaved by remember { mutableStateOf(false) }
+    fun save(): Boolean {
+        if (draft == base || draft.title.isBlank()) return false
+        onSave(base, draft)
+        base = draft
+        return true
+    }
     LaunchedEffect(draft) {
         delay(350)
-        if (draft != task && draft.title.isNotBlank()) { onSave(draft); savedCount++ }
+        if (save()) savedCount++
     }
     LaunchedEffect(savedCount) {
         if (savedCount == 0) return@LaunchedEffect
@@ -117,7 +129,7 @@ fun DetailScreen(
     }
     fun leave() {
         if (newSubtask.value.isNotBlank()) onAddSubtasks(listOf(newSubtask.value.trim()))
-        if (draft != task && draft.title.isNotBlank()) onSave(draft)
+        save()
         onBack()
     }
 

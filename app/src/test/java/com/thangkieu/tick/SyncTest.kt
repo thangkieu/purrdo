@@ -10,6 +10,7 @@ import com.thangkieu.tick.data.SyncState
 import com.thangkieu.tick.data.SyncSubtask
 import com.thangkieu.tick.data.SyncTask
 import com.thangkieu.tick.data.TaskEntity
+import com.thangkieu.tick.data.withEdits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -151,5 +152,14 @@ class SyncTest {
         assertEquals(listOf(s), BackupFormat.fromJson(json)!!.subtasks)
         val old = """{"app":"Purrdo","format":1,"savedAt":1,"lists":[],"tasks":[{"id":4,"title":"Milk","createdAt":50}]}"""
         assertEquals(emptyList<SubtaskEntity>(), BackupFormat.fromJson(old)!!.subtasks)
+    }
+
+    @Test
+    fun anEditKeepsWhatAnotherPhoneChangedMeanwhile() {
+        val was = TaskEntity(id = 1, title = "Vet", dueDate = 5, dueMinute = 60, remind = true, uid = "t", updatedAt = 1)
+        val mine = was.copy(title = "Vet for Miso", dueMinute = null)
+        val theirs = was.copy(notes = "Bring the card", dueDate = 6, dueMinute = 90, done = true, doneAt = 7, updatedAt = 8)
+        assertEquals(theirs.copy(title = "Vet for Miso", dueMinute = null), theirs.withEdits(was, mine))
+        assertEquals(theirs, theirs.withEdits(was, was))
     }
 }

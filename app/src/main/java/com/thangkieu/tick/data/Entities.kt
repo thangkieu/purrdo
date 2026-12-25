@@ -46,6 +46,25 @@ data class ListEntity(
     @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
 )
 
+/**
+ * This task with only the details that differ between [was] and [now] taken over. Everything else stays, so an edit
+ * made here doesn't undo what another phone changed meanwhile.
+ */
+fun TaskEntity.withEdits(was: TaskEntity, now: TaskEntity): TaskEntity {
+    fun <T> pick(get: (TaskEntity) -> T): T = if (get(was) != get(now)) get(now) else get(this)
+    return copy(
+        title = pick { it.title },
+        notes = pick { it.notes },
+        dueDate = pick { it.dueDate },
+        dueMinute = pick { it.dueMinute },
+        remind = pick { it.remind },
+        remindOffset = pick { it.remindOffset },
+        listId = pick { it.listId },
+        repeatRule = pick { it.repeatRule },
+        priority = pick { it.priority },
+    )
+}
+
 /** One step of a task, ticked off by itself. */
 @Entity(tableName = "subtasks", indices = [Index("taskId")])
 data class SubtaskEntity(

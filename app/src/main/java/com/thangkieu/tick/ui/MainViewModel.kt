@@ -78,7 +78,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addAll(items: List<TaskEntity>) = viewModelScope.launch { repo.addAll(items) }
 
-    fun update(task: TaskEntity) = viewModelScope.launch { repo.update(task) }
+    fun edit(was: TaskEntity, now: TaskEntity) = viewModelScope.launch { repo.edit(was, now) }
 
     /** Ticks a task. The answer says where a repeating task moved, for the Undo note. */
     fun setDone(id: Long, done: Boolean): Deferred<Advanced?> = viewModelScope.async { repo.setDone(id, done) }
