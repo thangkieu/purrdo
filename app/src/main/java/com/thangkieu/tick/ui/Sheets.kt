@@ -2,6 +2,12 @@
 
 package com.thangkieu.tick.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -392,6 +398,8 @@ fun ColourSheet(
     onPileUp: (Boolean) -> Unit = {},
     onPickPhoto: () -> Unit = {},
     onAdjustPhoto: () -> Unit = {},
+    onPhotos: () -> Unit = {},
+    onMatchPhoto: (Boolean) -> Unit = {},
     onSaveBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
     onWeekly: (Boolean) -> Unit = {},
@@ -422,6 +430,8 @@ fun ColourSheet(
                 }
             }
             SheetTitle("App colour")
+            val photoOn = settings.backdrop == Backdrop.Photo && photo != null
+            val matchingPhoto = photoOn && settings.matchPhoto && !settings.matchWallpaper
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -429,8 +439,21 @@ fun ColourSheet(
                 maxItemsInEachRow = 3,
             ) {
                 AppColor.entries.forEach { c ->
-                    val selected = !settings.matchWallpaper && settings.color == c
-                    Swatch(c, selected, dimmed = settings.matchWallpaper) { onPick(c); if (settings.matchWallpaper) onWallpaper(false) }
+                    val fromElsewhere = settings.matchWallpaper || matchingPhoto
+                    Swatch(c, !fromElsewhere && settings.color == c, dimmed = fromElsewhere) {
+                        onPick(c)
+                        if (settings.matchWallpaper) onWallpaper(false)
+                        if (matchingPhoto) onMatchPhoto(false)
+                    }
+                }
+            }
+            if (photoOn) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Match my photo", style = MaterialTheme.typography.titleMedium)
+                        Text("Takes the app's colour from the photo at the top", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = matchingPhoto, onCheckedChange = onMatchPhoto)
                 }
             }
             if (canMatch) {
@@ -458,12 +481,11 @@ fun ColourSheet(
                         Canvas(Modifier.fillMaxSize()) { drawBuiltIn(b, dark) }
                     }
                 }
-                val photoOn = settings.backdrop == Backdrop.Photo && photo != null
                 BackdropTile(
                     "Photo",
                     photoOn,
                     Modifier.weight(1f),
-                    onClick = { when { photo == null -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
+                    onClick = { when { settings.photos.isEmpty() -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
                 ) {
                     if (photo != null) {
                         Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -473,13 +495,13 @@ fun ColourSheet(
                 }
             }
             AnimatedVisibility(
-                visible = settings.backdrop == Backdrop.Photo && photo != null,
+                visible = photoOn,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onAdjustPhoto) { Text("Adjust photo") }
-                    TextButton(onClick = onPickPhoto) { Text("Choose another photo") }
+                    TextButton(onClick = onAdjustPhoto) { Text("Move or zoom") }
+                    TextButton(onClick = onPhotos) { Text(if (settings.photos.size > 1) "Your ${settings.photos.size} photos" else "Add more photos") }
                 }
             }
             AnimatedVisibility(
@@ -534,7 +556,7 @@ fun ColourSheet(
                 }
             }
             Text(
-                "Falls gently behind your tasks. Uses a little more battery.",
+                "Falls gently over the photo and behind your tasks. Uses a little more battery.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -548,7 +570,7 @@ fun ColourSheet(
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(pileTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "$what on the title, New task and the voice button. Shake your phone to knock it off. Uses more battery, so it stays off until you turn it on.",
+                            "$what on the title, the + button and the voice button. Shake your phone to knock it off. Uses more battery, so it stays off until you turn it on.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -600,8 +622,25 @@ fun ColourSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Credit()
         }
     }
+}
+
+/** Who made Purrdo, with a link to their page. */
+@Composable
+private fun Credit() {
+    val link = MaterialTheme.colorScheme.primary
+    Text(
+        buildAnnotatedString {
+            append("Made with \u2764\uFE0F by ")
+            withLink(LinkAnnotation.Url("https://me.purrspective.uk", TextLinkStyles(SpanStyle(color = link)))) { append("thangkieu in Singapore") }
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    )
 }
 
 /** The Google Drive part of Backup: Connect when it isn't connected, otherwise the account and what you can do. */

@@ -11,6 +11,8 @@ import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
 import com.thangkieu.tick.data.Backdrop
 import com.thangkieu.tick.data.FallingEffect
+import com.thangkieu.tick.data.PhotoChange
+import com.thangkieu.tick.data.PhotoRef
 import com.thangkieu.tick.data.ThemeMode
 import com.thangkieu.tick.data.SortMode
 import com.thangkieu.tick.data.ListEntity
@@ -27,6 +29,7 @@ import com.thangkieu.tick.data.DriveFile
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -109,8 +112,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setBlur(level: Float) = viewModelScope.launch { repo.settingsStore.setBlur(level) }
 
-    fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Float, stamp: Long?) =
-        viewModelScope.launch { repo.settingsStore.setPhoto(scale, x, y, dim, blur, stamp) }
+    fun setMatchPhoto(on: Boolean) = viewModelScope.launch { repo.settingsStore.setMatchPhoto(on) }
+
+    fun setPhotoChange(mode: PhotoChange) = viewModelScope.launch { repo.settingsStore.setPhotoChange(mode, System.currentTimeMillis()) }
+
+    fun addPhotos(added: List<PhotoRef>) = viewModelScope.launch { repo.settingsStore.addPhotos(added, System.currentTimeMillis()) }
+
+    fun placePhoto(ref: PhotoRef) = viewModelScope.launch { repo.settingsStore.placePhoto(ref) }
+
+    fun showPhoto(id: String) = viewModelScope.launch { repo.settingsStore.showPhoto(id, System.currentTimeMillis()) }
+
+    fun removePhoto(id: String) = viewModelScope.launch {
+        repo.settingsStore.removePhoto(id)
+        withContext(Dispatchers.IO) { BackdropPhoto.file(app, id).delete() }
+    }
+
+    private var leftAt: Long? = null
+
+    /** Runs while Purrdo is on screen: moves on to your next photo when it's time. */
+    suspend fun watchPhotos() {
+        // A short trip away, such as to the photo picker or turning the phone, doesn't count as opening Purrdo again.
+        val opened = leftAt.let { it == null || System.currentTimeMillis() - it > 30_000 }
+        try {
+            repo.settingsStore.changePhotoIfDue(System.currentTimeMillis(), opened)
+            while (true) {
+                delay(60_000)
+                repo.settingsStore.changePhotoIfDue(System.currentTimeMillis(), opened = false)
+            }
+        } finally {
+            leftAt = System.currentTimeMillis()
+        }
+    }
 
     // Backups. The file never leaves the phone except where you send it with Android's Save screen.
 

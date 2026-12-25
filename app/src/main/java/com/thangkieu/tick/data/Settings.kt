@@ -85,16 +85,17 @@ data class AppSettings(
     /** Ask "Delete this task?" before a task is removed. */
     val confirmDelete: Boolean = true,
     val backdrop: Backdrop = Backdrop.None,
-    /** How much the background is washed out, 0 to 0.7. */
-    val dim: Float = 0.3f,
+    /** How much the picture at the top is darkened, 0 to 0.7. */
+    val dim: Float = 0f,
     /** How soft your photo is: 0 off, 1/3 light, 2/3 medium, 1 strong. */
     val blur: Float = 0f,
-    /** Your photo's zoom (1 = fill the screen) and how far it is moved, as parts of the screen size. */
-    val photoScale: Float = 1f,
-    val photoX: Float = 0f,
-    val photoY: Float = 0f,
-    /** Changes each time a new photo is saved, so the app loads the new file. */
-    val photoStamp: Long = 0L,
+    /** Your header photos, the one showing now, and when it last changed. */
+    val photos: List<PhotoRef> = emptyList(),
+    val photoId: String? = null,
+    val photoChangedAt: Long = 0L,
+    val photoChange: PhotoChange = PhotoChange.Day,
+    /** Take the app's colour from the photo at the top. */
+    val matchPhoto: Boolean = true,
     val falling: FallingEffect = FallingEffect.Off,
     /** Let the falling effect pile up on the title, New task and the voice button. Off until you turn it on. */
     val pileUp: Boolean = false,
@@ -117,6 +118,9 @@ data class AppSettings(
     /** Headings for each day (or each priority when sorting by priority first). */
     val groupByDate: Boolean = true,
 ) {
+    /** The photo at the top now, or null when the background isn't a photo. */
+    val photo: PhotoRef? get() = if (backdrop != Backdrop.Photo) null else photos.firstOrNull { it.id == photoId } ?: photos.firstOrNull()
+
     fun isDark(systemDark: Boolean): Boolean = when (themeMode) {
         ThemeMode.System -> systemDark
         ThemeMode.Light -> false
@@ -130,13 +134,17 @@ class SettingsStore(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val confirmDeleteKey = booleanPreferencesKey("confirm_delete")
     private val backdropKey = stringPreferencesKey("backdrop")
-    private val dimKey = floatPreferencesKey("backdrop_dim")
+    // Not the old "backdrop_dim": that was a wash behind the tasks, this darkens the picture at the top.
+    private val dimKey = floatPreferencesKey("photo_dim")
     private val blurKey = booleanPreferencesKey("backdrop_blur")
     private val blurLevelKey = floatPreferencesKey("backdrop_blur_level")
-    private val photoScaleKey = floatPreferencesKey("photo_scale")
-    private val photoXKey = floatPreferencesKey("photo_x")
-    private val photoYKey = floatPreferencesKey("photo_y")
+    // Only read, to bring over the one photo older versions kept.
     private val photoStampKey = longPreferencesKey("photo_stamp")
+    private val photosKey = stringPreferencesKey("photos")
+    private val photoIdKey = stringPreferencesKey("photo_id")
+    private val photoChangedKey = longPreferencesKey("photo_changed_at")
+    private val photoChangeKey = stringPreferencesKey("photo_change")
+    private val matchPhotoKey = booleanPreferencesKey("match_photo")
     private val fallingKey = stringPreferencesKey("falling_effect")
     private val pileUpKey = booleanPreferencesKey("pile_up")
     private val showCompletedKey = booleanPreferencesKey("show_completed")
@@ -158,13 +166,14 @@ class SettingsStore(private val context: Context) {
             themeMode = ThemeMode.from(it[themeKey]),
             confirmDelete = it[confirmDeleteKey] ?: true,
             backdrop = Backdrop.from(it[backdropKey]),
-            dim = it[dimKey] ?: 0.3f,
+            dim = it[dimKey] ?: 0f,
             // Before the slider, blur was on or off; on becomes Medium.
             blur = it[blurLevelKey] ?: if (it[blurKey] == true) BLUR_MEDIUM else 0f,
-            photoScale = it[photoScaleKey] ?: 1f,
-            photoX = it[photoXKey] ?: 0f,
-            photoY = it[photoYKey] ?: 0f,
-            photoStamp = it[photoStampKey] ?: 0L,
+            photos = photosIn(it),
+            photoId = it[photoIdKey],
+            photoChangedAt = it[photoChangedKey] ?: 0L,
+            photoChange = PhotoChange.from(it[photoChangeKey]),
+            matchPhoto = it[matchPhotoKey] ?: true,
             falling = FallingEffect.from(it[fallingKey]),
             pileUp = it[pileUpKey] ?: false,
             showCompleted = it[showCompletedKey] ?: false,
@@ -270,7 +279,7 @@ class SettingsStore(private val context: Context) {
         return n
     }
 
-    /** Puts back the look and task settings from a backup. The photo and the weekly folder stay as they are. */
+    /** Puts back the look and task settings from a backup. Your photos and the weekly folder stay as they are. */
     suspend fun restoreFrom(b: AppSettings) {
         context.settingsStore.edit {
             it[colorKey] = b.color.name
@@ -282,26 +291,79 @@ class SettingsStore(private val context: Context) {
             it[fallingKey] = b.falling.name
             it[pileUpKey] = b.pileUp
             it[showCompletedKey] = b.showCompleted
-            it[photoScaleKey] = b.photoScale
-            it[photoXKey] = b.photoX
-            it[photoYKey] = b.photoY
+            it[photoChangeKey] = b.photoChange.name
+            it[matchPhotoKey] = b.matchPhoto
             it[backdropKey] = b.backdrop.name
             it[sortKey] = b.sortMode.name
             it[groupKey] = b.groupByDate
         }
     }
 
-    /** Saves the photo's fit and look, and switches the background to it. */
-    suspend fun setPhoto(scale: Float, x: Float, y: Float, dim: Float, blur: Float, stamp: Long?) {
+    private fun photosIn(p: Preferences): List<PhotoRef> =
+        p[photosKey]?.let { Photos.decode(it) }
+            ?: if ((p[photoStampKey] ?: 0L) != 0L) listOf(PhotoRef(Photos.FIRST_ID)) else emptyList()
+
+    suspend fun setMatchPhoto(on: Boolean) {
         context.settingsStore.edit {
-            it[photoScaleKey] = scale
-            it[photoXKey] = x
-            it[photoYKey] = y
-            it[dimKey] = dim.coerceIn(0f, 0.7f)
-            it[blurLevelKey] = blur.coerceIn(0f, 1f)
-            if (stamp != null) it[photoStampKey] = stamp
+            it[matchPhotoKey] = on
+            if (on) it[wallpaperKey] = false
+        }
+    }
+
+    suspend fun setPhotoChange(mode: PhotoChange, now: Long) {
+        context.settingsStore.edit {
+            it[photoChangeKey] = mode.name
+            it[photoChangedKey] = now
+        }
+    }
+
+    /** Adds photos, shows the first of them and switches the background to your photos. */
+    suspend fun addPhotos(added: List<PhotoRef>, now: Long) {
+        if (added.isEmpty()) return
+        context.settingsStore.edit {
+            it[photosKey] = Photos.encode(photosIn(it) + added)
+            it[photoIdKey] = added.first().id
+            it[photoChangedKey] = now
             it[backdropKey] = Backdrop.Photo.name
         }
+    }
+
+    /** Saves how one photo sits in the header. */
+    suspend fun placePhoto(ref: PhotoRef) {
+        context.settingsStore.edit { p ->
+            p[photosKey] = Photos.encode(photosIn(p).map { if (it.id == ref.id) ref else it })
+        }
+    }
+
+    suspend fun showPhoto(id: String, now: Long) {
+        context.settingsStore.edit {
+            it[photoIdKey] = id
+            it[photoChangedKey] = now
+            it[backdropKey] = Backdrop.Photo.name
+        }
+    }
+
+    suspend fun removePhoto(id: String) {
+        context.settingsStore.edit { p ->
+            val old = photosIn(p)
+            val left = old.filter { it.id != id }
+            // Removing the one on show moves on to the one after it.
+            if ((p[photoIdKey] ?: old.firstOrNull()?.id) == id) {
+                val next = Photos.next(old, id)?.id
+                if (next != null && next != id) p[photoIdKey] = next else p.remove(photoIdKey)
+            }
+            p[photosKey] = Photos.encode(left)
+            if (left.isEmpty() && p[backdropKey] == Backdrop.Photo.name) p[backdropKey] = Backdrop.None.name
+        }
+    }
+
+    /** Moves on to the next photo when it's time to. */
+    suspend fun changePhotoIfDue(now: Long, opened: Boolean) {
+        val s = current()
+        if (s.backdrop != Backdrop.Photo || s.photos.size < 2) return
+        if (!Photos.isDue(s.photoChange, s.photoChangedAt, now, opened)) return
+        val next = Photos.next(s.photos, s.photo?.id) ?: return
+        showPhoto(next.id, now)
     }
 }
 

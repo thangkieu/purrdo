@@ -201,9 +201,9 @@ fun HoldMicButton(listening: Boolean, level: Float, onHoldStart: () -> Boolean, 
     val view = LocalView.current
     Box(
         Modifier
-            .size(56.dp)
+            .size(52.dp)
             .scale(held)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(androidx.compose.foundation.shape.CircleShape)
             .background(container)
             .semantics { contentDescription = "Hold to talk and turn it into tasks" }
             .pointerInput(Unit) {

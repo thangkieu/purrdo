@@ -169,25 +169,6 @@ fun StrikeText(
     )
 }
 
-/** Today's progress ring. */
-@Composable
-fun ProgressRing(done: Int, total: Int, modifier: Modifier = Modifier, size: Dp = 52.dp, textColor: Color = MaterialTheme.colorScheme.onSurface) {
-    val target = if (total == 0) 0f else done.toFloat() / total
-    val sweep by animateFloatAsState(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow), label = "ring")
-    val track = MaterialTheme.colorScheme.primaryContainer
-    val color = MaterialTheme.colorScheme.primary
-    Box(modifier.size(size).semantics { contentDescription = "$done of $total done" }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = 6.dp.toPx()
-            drawArc(track, 0f, 360f, false, topLeft = Offset(stroke / 2, stroke / 2), size = this.size.copy(this.size.width - stroke, this.size.height - stroke), style = Stroke(stroke))
-            if (sweep > 0f) {
-                drawArc(color, -90f, 360f * sweep, false, topLeft = Offset(stroke / 2, stroke / 2), size = this.size.copy(this.size.width - stroke, this.size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-        }
-        Text("$done/$total", style = MaterialTheme.typography.labelLarge, color = textColor)
-    }
-}
-
 @Composable
 fun ListDot(color: Int, modifier: Modifier = Modifier, size: Dp = 8.dp) {
     Box(modifier.size(size).background(Color(color), CircleShape))
@@ -213,7 +194,6 @@ fun formatDay(day: LocalDate, today: LocalDate): String = when (day) {
     }
 }
 
-/** "Today, 6:00 PM", "Fri 19 Dec", "Overdue · Mon 14 Dec" and so on. */
 /** True when an open task's day has passed, or it is due today at a time that has passed. */
 fun isOverdue(t: TaskEntity, today: LocalDate, nowMinute: Int): Boolean {
     if (t.done) return false
@@ -235,17 +215,6 @@ fun rememberNowMinute(): Int {
     }
     return now
 }
-
-fun dueLabel(t: TaskEntity, today: LocalDate): String? {
-    val dayNum = t.dueDate
-    val day = dayNum?.let { LocalDate.ofEpochDay(it) }
-    val time = t.dueMinute?.let { formatMinute(it) }
-    if (day == null) return time
-    val dayText = formatDay(day, today)
-    val base = if (time != null) "$dayText, $time" else dayText
-    return if (!t.done && day.isBefore(today)) "Overdue · $base" else base
-}
-
 
 /** Pop-up menus use the same corners as a task row. */
 val MenuShape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
