@@ -118,10 +118,17 @@ data class AppSettings(
     val driveCount: Int = 0,
     /** Weekly Drive backups that didn't go through in a row. */
     val driveFails: Int = 0,
+    /** Keep this phone's tasks the same as your other phones', through Drive. */
+    val driveSync: Boolean = false,
+    /** When the last sync went through, and what went wrong if the latest one didn't. */
+    val driveSyncedAt: Long = 0L,
+    val driveSyncProblem: String? = null,
     val sortMode: SortMode = SortMode.DatePriority,
     /** Headings for each day (or each priority when sorting by priority first). */
     val groupByDate: Boolean = true,
 ) {
+    val syncOn: Boolean get() = driveConnected && driveSync
+
     /** The photo at the top now, or null when the background isn't a photo. */
     val photo: PhotoRef? get() = if (backdrop != Backdrop.Photo) null else photos.firstOrNull { it.id == photoId } ?: photos.firstOrNull()
 
@@ -163,6 +170,9 @@ class SettingsStore(private val context: Context) {
     private val sortKey = stringPreferencesKey("sort_mode")
     private val groupKey = booleanPreferencesKey("group_by_date")
     private val driveFailsKey = androidx.datastore.preferences.core.intPreferencesKey("drive_fails")
+    private val driveSyncKey = booleanPreferencesKey("drive_sync")
+    private val driveSyncedKey = longPreferencesKey("drive_synced_at")
+    private val driveSyncProblemKey = stringPreferencesKey("drive_sync_problem")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map {
         AppSettings(
@@ -191,6 +201,9 @@ class SettingsStore(private val context: Context) {
             driveLastAt = it[driveLastKey] ?: 0L,
             driveCount = it[driveCountKey] ?: 0,
             driveFails = it[driveFailsKey] ?: 0,
+            driveSync = it[driveSyncKey] ?: false,
+            driveSyncedAt = it[driveSyncedKey] ?: 0L,
+            driveSyncProblem = it[driveSyncProblemKey],
             sortMode = SortMode.from(it[sortKey]),
             groupByDate = it[groupKey] ?: true,
         )
@@ -267,11 +280,26 @@ class SettingsStore(private val context: Context) {
         context.settingsStore.edit {
             it.remove(driveConnectedKey); it.remove(driveEmailKey); it.remove(driveWeeklyKey)
             it.remove(driveLastKey); it.remove(driveCountKey); it.remove(driveFailsKey)
+            it.remove(driveSyncKey); it.remove(driveSyncedKey); it.remove(driveSyncProblemKey)
         }
     }
 
     suspend fun setDriveWeekly(on: Boolean) {
         context.settingsStore.edit { it[driveWeeklyKey] = on; it[driveFailsKey] = 0 }
+    }
+
+    suspend fun setDriveSync(on: Boolean) {
+        context.settingsStore.edit { it[driveSyncKey] = on; it.remove(driveSyncProblemKey) }
+    }
+
+    /** Remembers how a sync went. [at] is null when it didn't go through. */
+    suspend fun setSynced(at: Long?, problem: String?) {
+        context.settingsStore.edit {
+            // Drive may have been disconnected while the sync was running.
+            if (it[driveConnectedKey] != true) return@edit
+            if (at != null) it[driveSyncedKey] = at
+            if (problem == null) it.remove(driveSyncProblemKey) else it[driveSyncProblemKey] = problem
+        }
     }
 
     suspend fun setDriveSaved(at: Long, count: Int) {

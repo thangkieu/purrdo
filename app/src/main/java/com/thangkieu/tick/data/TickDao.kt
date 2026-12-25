@@ -27,14 +27,26 @@ interface TickDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: Long)
 
-    @Query("UPDATE tasks SET done = :done, doneAt = :at WHERE id = :id")
-    suspend fun setDone(id: Long, done: Boolean, at: Long?)
-
     @Query("SELECT * FROM lists ORDER BY position, id")
     fun observeLists(): Flow<List<ListEntity>>
 
     @Query("SELECT * FROM lists ORDER BY position, id")
     suspend fun allLists(): List<ListEntity>
+
+    @Query("SELECT * FROM lists WHERE id = :id")
+    suspend fun list(id: Long): ListEntity?
+
+    @Query("SELECT * FROM gone")
+    suspend fun allGone(): List<GoneEntity>
+
+    @Query("SELECT at FROM gone WHERE uid = :uid")
+    suspend fun goneAt(uid: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun markGone(gone: List<GoneEntity>)
+
+    @Query("DELETE FROM gone WHERE uid IN (:uids)")
+    suspend fun forgetGone(uids: List<String>)
 
     @Query("SELECT COALESCE(MAX(position), 0) FROM lists")
     suspend fun maxListPosition(): Int

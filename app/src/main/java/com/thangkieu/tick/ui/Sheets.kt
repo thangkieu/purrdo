@@ -413,6 +413,8 @@ fun ColourSheet(
     onDriveConnect: () -> Unit = {},
     onDriveDisconnect: () -> Unit = {},
     onDriveWeekly: (Boolean) -> Unit = {},
+    onDriveSync: (Boolean) -> Unit = {},
+    onDriveSyncNow: () -> Unit = {},
     onDriveBackupNow: () -> Unit = {},
     onDriveRestore: () -> Unit = {},
 ) {
@@ -624,7 +626,7 @@ fun ColourSheet(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Backup")
-            DriveCard(settings, driveBusy, onDriveConnect, onDriveDisconnect, onDriveWeekly, onDriveBackupNow, onDriveRestore)
+            DriveCard(settings, driveBusy, onDriveConnect, onDriveDisconnect, onDriveSync, onDriveSyncNow, onDriveWeekly, onDriveBackupNow, onDriveRestore)
             Text(
                 "ON THIS PHONE",
                 style = MaterialTheme.typography.labelMedium,
@@ -681,6 +683,8 @@ private fun DriveCard(
     busy: Boolean,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onSync: (Boolean) -> Unit,
+    onSyncNow: () -> Unit,
     onWeekly: (Boolean) -> Unit,
     onBackupNow: () -> Unit,
     onRestore: () -> Unit,
@@ -697,7 +701,7 @@ private fun DriveCard(
             Icon(TickIcons.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (settings.driveConnected) "Google Drive" else "Back up to Google Drive",
+                    if (settings.driveConnected) "Google Drive" else "Sync with Google Drive",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (settings.driveConnected) {
@@ -719,7 +723,7 @@ private fun DriveCard(
         }
         if (!settings.driveConnected) {
             Text(
-                "A copy every week into a Purrdo backups folder in your Drive. Keeps the last 5. Purrdo can only see the files it makes, nothing else in your Drive.",
+                "Keeps your tasks the same on every phone you connect to the same Google account, and saves a backup every week. It all stays in a Purrdo backups folder in your own Drive. Purrdo can only see the files it makes, nothing else in your Drive.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -727,6 +731,28 @@ private fun DriveCard(
                 Text(if (busy) "Connecting\u2026" else "Connect Google Drive")
             }
             return@Column
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Sync your phones", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (settings.driveSync) "On. Colours, photos and other settings stay separate on each phone."
+                    else "Joins the tasks on this phone with your other phones that use this Google account.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.driveSync, enabled = !busy, onCheckedChange = onSync)
+        }
+        if (settings.driveSync) {
+            BackupRow(
+                TickIcons.Cloud, "Sync now",
+                if (settings.driveSyncedAt > 0) "Last synced: " + backupWhen(settings.driveSyncedAt) else "Not synced yet",
+                onClick = { if (!busy) onSyncNow() },
+            )
+            settings.driveSyncProblem?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

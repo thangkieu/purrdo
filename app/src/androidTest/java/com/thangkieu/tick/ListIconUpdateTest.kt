@@ -41,13 +41,13 @@ class ListIconUpdateTest {
             old.version = 3
         }
         val db = Room.databaseBuilder(ctx, TickDatabase::class.java, name)
-            .addMigrations(TickDatabase.MIGRATION_1_2, TickDatabase.MIGRATION_2_3, TickDatabase.MIGRATION_3_4)
+            .addMigrations(TickDatabase.MIGRATION_1_2, TickDatabase.MIGRATION_2_3, TickDatabase.MIGRATION_3_4, TickDatabase.MIGRATION_4_5)
             .build()
         try {
-            val list = ListEntity(id = 7, name = "Groceries", color = -4893139, position = 2)
+            val list = ListEntity(id = 7, name = "Groceries", color = -4893139, position = 2, uid = "list-groceries", updatedAt = 1)
             assertEquals(listOf(list), db.dao().allLists())
             val task = db.dao().allTasks().single()
-            assertEquals(listOf("Buy eggs", 7L, 3), listOf(task.title, task.listId, task.priority))
+            assertEquals(listOf("Buy eggs", 7L, 3, "task-123-5", 123L), listOf(task.title, task.listId, task.priority, task.uid, task.updatedAt))
 
             val edited = list.copy(name = "Market", color = -1, icon = "shopping_cart")
             db.dao().updateList(edited)
@@ -61,7 +61,7 @@ class ListIconUpdateTest {
 
     @Test
     fun backupsCarryTheIconAndOldOnesStillOpen() {
-        val lists = listOf(ListEntity(1, "Pets", 5, 0, "pets"), ListEntity(2, "Plain", 6, 1))
+        val lists = listOf(ListEntity(1, "Pets", 5, 0, "pets", "a", 1), ListEntity(2, "Plain", 6, 1, null, "b", 1))
         val json = BackupFormat.toJson(BackupData(1, listOf(TaskEntity(id = 1, title = "Vet", listId = 1)), lists, null))
         assertEquals(lists, BackupFormat.fromJson(json)?.lists)
 

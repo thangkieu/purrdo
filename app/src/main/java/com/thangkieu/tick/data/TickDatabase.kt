@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TaskEntity::class, ListEntity::class], version = 4, exportSchema = true)
+@Database(entities = [TaskEntity::class, ListEntity::class, GoneEntity::class], version = 5, exportSchema = true)
 abstract class TickDatabase : RoomDatabase() {
     abstract fun dao(): TickDao
 
@@ -35,15 +35,37 @@ abstract class TickDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Version 5 gets every task and list ready for sync. The shared ids must match SyncIds, so a phone that
+         * restores an old backup works out the same ones.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (table in listOf("tasks", "lists")) {
+                    db.execSQL("ALTER TABLE $table ADD COLUMN uid TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE $table ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                }
+                db.execSQL("UPDATE tasks SET uid = 'task-' || createdAt || '-' || id, updatedAt = MAX(createdAt, COALESCE(doneAt, 0))")
+                val taken = mutableSetOf<String>()
+                db.query("SELECT id, name FROM lists ORDER BY id").use { c ->
+                    while (c.moveToNext()) {
+                        val uid = SyncIds.oldList(c.getString(1), c.getLong(0), taken).also { taken += it }
+                        db.execSQL("UPDATE lists SET uid = ?, updatedAt = 1 WHERE id = ?", arrayOf<Any>(uid, c.getLong(0)))
+                    }
+                }
+                db.execSQL("CREATE TABLE IF NOT EXISTS `gone` (`uid` TEXT NOT NULL, `at` INTEGER NOT NULL, PRIMARY KEY(`uid`))")
+            }
+        }
+
         fun get(context: Context): TickDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, TickDatabase::class.java, "tick.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .addCallback(object : RoomDatabase.Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         // Starter lists, so the list chips aren't empty on first open.
-                        db.execSQL("INSERT INTO lists (name, color, position) VALUES ('Personal', ${0xFF3B7D4F.toInt()}, 0)")
-                        db.execSQL("INSERT INTO lists (name, color, position) VALUES ('Work', ${0xFF6B4C9A.toInt()}, 1)")
-                        db.execSQL("INSERT INTO lists (name, color, position) VALUES ('Groceries', ${0xFFB5562D.toInt()}, 2)")
+                        db.execSQL("INSERT INTO lists (name, color, position, uid) VALUES ('Personal', ${0xFF3B7D4F.toInt()}, 0, 'list-personal')")
+                        db.execSQL("INSERT INTO lists (name, color, position, uid) VALUES ('Work', ${0xFF6B4C9A.toInt()}, 1, 'list-work')")
+                        db.execSQL("INSERT INTO lists (name, color, position, uid) VALUES ('Groceries', ${0xFFB5562D.toInt()}, 2, 'list-groceries')")
                     }
                 })
                 .build()
