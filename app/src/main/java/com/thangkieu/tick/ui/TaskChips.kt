@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,7 @@ private val offsets = listOf(0 to "On time", 10 to "10 min before", 60 to "1 hou
 
 /**
  * A task's date, time, reminder, repeat, list and priority as small buttons under its title.
- * The date has a row of its own; the rest share one that scrolls sideways.
+ * The first row says when, the second the rest, with priority in front.
  * One that is set is filled and says what it's set to; the others are outlined and say what they're for.
  */
 @Composable
@@ -61,13 +62,9 @@ fun TaskChips(
     val day = task.dueDate?.let { LocalDate.ofEpochDay(it) }
     val rule = Repeat.decode(task.repeatRule)
     val list = lists.firstOrNull { it.id == task.listId }
-    // The page's own edge, so a button that doesn't fit runs off the screen and shows there is more.
-    val edge = 20.dp
     Column(modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = edge)) {
+        ChipRow {
             TaskChip("Date", day?.let { formatDay(it, today) }, Icons.Filled.DateRange, onDate, flash = dateFlash)
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TaskChip("Time", task.dueMinute?.let { formatMinute(it) }, TickIcons.Clock, onTime)
             Box {
                 var menu by remember { mutableStateOf(false) }
@@ -83,6 +80,13 @@ fun TaskChips(
                     }
                 }
             }
+        }
+        ChipRow {
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                TaskChip("Priority", if (task.priority > 0) Priority.label(task.priority) else null, TickIcons.FlagOutline, { menu = true }) { PriorityFlag(task.priority, size = 18.dp) }
+                PriorityMenu(menu, task.priority, { menu = false }) { onChange(task.copy(priority = it)) }
+            }
             TaskChip("Repeat", rule?.short(), TickIcons.Repeat, onRepeat, spoken = rule?.describe(day))
             Box {
                 var menu by remember { mutableStateOf(false) }
@@ -95,13 +99,14 @@ fun TaskChips(
                     }
                 }
             }
-            Box {
-                var menu by remember { mutableStateOf(false) }
-                TaskChip("Priority", if (task.priority > 0) Priority.label(task.priority) else null, TickIcons.FlagOutline, { menu = true }) { PriorityFlag(task.priority, size = 18.dp) }
-                PriorityMenu(menu, task.priority, { menu = false }) { onChange(task.copy(priority = it)) }
-            }
         }
     }
+}
+
+/** One row of buttons. When they don't fit they run off the edge of the screen, which shows there is more, and the row scrolls sideways. */
+@Composable
+private fun ChipRow(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
