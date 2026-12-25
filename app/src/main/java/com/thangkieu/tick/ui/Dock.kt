@@ -3,6 +3,7 @@ package com.thangkieu.tick.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -33,8 +34,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,36 +51,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.flow.collectLatest
 
 /** The floating bar: where you are, the voice button and the New task button. */
 @Composable
-fun Dock(
-    filter: Filter,
-    onFilter: (Filter) -> Unit,
-    onNewTask: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** How far a swipe over the page has pulled towards the next tab (1 is all the way) or the one before (-1). */
-    pulled: () -> Float = { 0f },
-    mic: @Composable () -> Unit,
-) {
+fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, modifier: Modifier = Modifier, mic: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     // One light patch that slides to the tab you're on.
-    val tab = when (filter) { Filter.Today -> 0f; Filter.Upcoming -> 1f; else -> 2f }
-    val at = remember { Animatable(tab) }
-    val pull by rememberUpdatedState(pulled)
-    LaunchedEffect(tab) {
-        snapshotFlow { pull() }.collectLatest { p ->
-            if (p != 0f) at.snapTo((tab + p).coerceIn(0f, 2f)) else at.animateTo(tab, spring(dampingRatio = 0.75f, stiffness = 380f))
-        }
-    }
+    val at by animateFloatAsState(when (filter) { Filter.Today -> 0f; Filter.Upcoming -> 1f; else -> 2f }, spring(dampingRatio = 0.75f, stiffness = 380f), label = "tabAt")
     val pill = scheme.primary.copy(alpha = 0.24f)
     val press = remember { MutableInteractionSource() }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.weight(1f).height(62.dp).background(scheme.surfaceContainerHigh, RoundedCornerShape(31.dp)).border(1.dp, scheme.panelEdge(), RoundedCornerShape(31.dp)).padding(4.dp).drawBehind {
                 val w = size.width / 3
-                drawRoundRect(pill, Offset(at.value * w, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+                drawRoundRect(pill, Offset(at * w, 0f), Size(w, size.height), CornerRadius(size.height / 2))
             },
         ) {
             Tab("Today", filter == Filter.Today, { onFilter(Filter.Today) }) { TodayIcon(size = 22.dp) }
