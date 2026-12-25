@@ -384,7 +384,7 @@ private fun ReviewStage(
                         k.s.dueDate?.let { formatDay(it, today) + (k.s.dueMinute?.let { m -> ", " + formatMinute(m) } ?: "") } ?: "No date",
                         k.s.listName,
                     ).joinToString(" · "),
-                    dot = lists.firstOrNull { it.name.equals(k.s.listName, true) }?.color,
+                    list = lists.firstOrNull { it.name.equals(k.s.listName, true) },
                     modifier = Modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 32.dp.toPx() },
                 )
             }
@@ -402,7 +402,7 @@ private fun ReviewStage(
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun SuggestionRow(k: Kept, meta: String, dot: Int?, modifier: Modifier = Modifier) {
+private fun SuggestionRow(k: Kept, meta: String, list: ListEntity?, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         onClick = { k.keep = !k.keep },
@@ -418,7 +418,7 @@ private fun SuggestionRow(k: Kept, meta: String, dot: Int?, modifier: Modifier =
                 androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (dot != null) ListDot(dot, Modifier.align(Alignment.CenterVertically))
+                    if (list != null) ListMark(list, Modifier.align(Alignment.CenterVertically))
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = ink, modifier = Modifier.align(Alignment.CenterVertically))
                     k.s.repeat?.let { r ->
                         Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

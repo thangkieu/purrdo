@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +47,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.thangkieu.tick.data.ListEntity
 import com.thangkieu.tick.data.TaskEntity
 import java.time.LocalDate
 import java.time.LocalTime
@@ -174,9 +177,23 @@ fun ListDot(color: Int, modifier: Modifier = Modifier, size: Dp = 8.dp) {
     Box(modifier.size(size).background(Color(color), CircleShape))
 }
 
+/** A list's icon in its colour, or its dot when it has none. [size] is the dot's; an icon is drawn larger. */
+@Composable
+fun ListMark(list: ListEntity, modifier: Modifier = Modifier, size: Dp = 8.dp) {
+    val icon = ListIcon.from(list.icon)
+    if (icon == null) ListDot(list.color, modifier, size)
+    else Icon(icon.image, contentDescription = null, tint = listInk(list.color), modifier = modifier.size(size * 1.75f))
+}
+
+/** A list's colour for thin shapes: lighter on dark themes, where the deep colours are hard to see. */
+@Composable
+fun listInk(color: Int): Color = Color(color).let { if (MaterialTheme.colorScheme.background.luminance() < 0.5f) glowOf(it) else it }
+
 val ListColors: List<Int> = listOf(
     0xFF3B7D4F.toInt(), 0xFF6B4C9A.toInt(), 0xFFB5562D.toInt(),
     0xFF1D6B86.toInt(), 0xFFA3385E.toInt(), 0xFF8A7A2E.toInt(),
+    0xFFC23B32.toInt(), 0xFFC77E0A.toInt(), 0xFF138A7E.toInt(),
+    0xFF2F62B8.toInt(), 0xFF7B5240.toInt(), 0xFF5C6875.toInt(),
 )
 
 private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())

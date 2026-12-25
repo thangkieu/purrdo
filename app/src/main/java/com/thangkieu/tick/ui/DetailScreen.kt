@@ -293,7 +293,7 @@ fun DetailScreen(
                         Box {
                             val current = lists.firstOrNull { it.id == draft.listId }
                             DetailRow(TickIcons.ListIcon, "List", current?.name ?: "None", onClick = { listMenu = true }) {
-                                if (current != null) ListDot(current.color, Modifier.padding(end = 12.dp), size = 10.dp)
+                                if (current != null) ListMark(current, Modifier.padding(end = 12.dp), size = 10.dp)
                             }
                             TickMenu(listMenu, { listMenu = false }) {
                                 MenuRow("None", selected = draft.listId == null, leading = { EmptyDot() }, onClick = { draft = draft.copy(listId = null); listMenu = false })
@@ -302,7 +302,7 @@ fun DetailScreen(
                                     MenuRow(
                                         l.name,
                                         selected = draft.listId == l.id,
-                                        leading = { ListDot(l.color, size = 10.dp) },
+                                        leading = { ListMark(l, size = 10.dp) },
                                         onClick = { draft = draft.copy(listId = l.id); listMenu = false },
                                     )
                                 }

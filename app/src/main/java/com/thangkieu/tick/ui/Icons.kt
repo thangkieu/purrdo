@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.dp
 
 /** A few Material icons that aren't in the core icon set, from their standard path data. */
 object TickIcons {
-    private fun icon(name: String, path: String): ImageVector =
+    internal fun icon(name: String, path: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
             .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black))
             .build()

@@ -34,4 +34,6 @@ data class ListEntity(
     /** ARGB colour of the list's dot. */
     val color: Int,
     val position: Int = 0,
+    /** The key of the list's icon, or null for just the colour dot. */
+    val icon: String? = null,
 )

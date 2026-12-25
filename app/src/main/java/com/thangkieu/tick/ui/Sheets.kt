@@ -118,6 +118,8 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
 
 @Composable
 fun SheetTitle(text: String) {
@@ -266,7 +268,7 @@ fun NewTaskSheet(
                         val l = lists.firstOrNull { it.id == listId }
                         PickChip(
                             icon = {
-                                if (l != null) ListDot(l.color, size = 10.dp)
+                                if (l != null) ListMark(l, size = 10.dp)
                                 else Icon(TickIcons.ListIcon, contentDescription = "List", Modifier.size(18.dp))
                             },
                             label = l?.name,
@@ -280,7 +282,7 @@ fun NewTaskSheet(
                                 MenuRow(
                                     item.name,
                                     selected = listId == item.id,
-                                    leading = { ListDot(item.color, size = 10.dp) },
+                                    leading = { ListMark(item, size = 10.dp) },
                                     onClick = { listTouched = true; pickedList = item.id; listMenu = false },
                                 )
                             }
@@ -844,53 +846,96 @@ private fun Swatch(c: AppColor, selected: Boolean, dimmed: Boolean, onClick: () 
     }
 }
 
-/** Make a new list with a name and a dot colour. */
+/** Make a list, or change [list]: its name, colour and icon. */
 @Composable
-fun NewListSheet(onDismiss: () -> Unit, onCreate: (String, Int) -> Unit) {
+fun ListSheet(list: ListEntity?, onDismiss: () -> Unit, onSave: (String, Int, String?) -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    var name by remember { mutableStateOf("") }
-    var color by remember { mutableStateOf(ListColors[2]) }
+    var name by rememberSaveable { mutableStateOf(list?.name.orEmpty()) }
+    var color by rememberSaveable { mutableStateOf(list?.color ?: ListColors[2]) }
+    var icon by rememberSaveable { mutableStateOf(list?.icon) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    fun create() {
+    // Someone changing a list may only want its colour or icon, so the keyboard waits for a tap on the name.
+    if (list == null) LaunchedEffect(Unit) { focus.requestFocus() }
+    fun save() {
         if (name.isBlank()) return
-        onCreate(name.trim(), color)
+        onSave(name.trim(), color, icon)
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SheetTitle("New list")
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(30) },
-                placeholder = { Text("List name, like Home repairs") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { create() }),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ListColors.forEach { c ->
-                    val sel = c == color
-                    val s by animateFloatAsState(if (sel) 1.15f else 1f, spring(dampingRatio = 0.5f), label = "dot")
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .scale(s)
-                            .border(if (sel) 2.dp else 0.dp, if (sel) Color(c) else Color.Transparent, CircleShape)
-                            .padding(4.dp)
-                            .background(Color(c), CircleShape)
-                            .clickable { color = c },
-                    )
+            // The button stays in view; what's above it scrolls when the keyboard leaves little room.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SheetTitle(if (list == null) "New list" else "Edit list")
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(30) },
+                    placeholder = { Text("List name, like Home repairs") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
+                )
+                Text("Colour", style = MaterialTheme.typography.titleMedium)
+                // A colour from a backup may not be one of ours; keep it on offer.
+                val colors = remember { (ListColors + listOfNotNull(list?.color)).distinct() }
+                colors.chunked(6).forEachIndexed { r, row ->
+                    Row {
+                        row.forEachIndexed { i, c ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { ColorDot(c, r * 6 + i + 1, c == color) { color = c } }
+                        }
+                        repeat(6 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                Text("Icon", style = MaterialTheme.typography.titleMedium)
+                (listOf<ListIcon?>(null) + ListIcon.entries).chunked(7).forEach { row ->
+                    Row {
+                        row.forEach { i ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { IconChoice(i, color, i == ListIcon.from(icon)) { icon = i?.key } }
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            Button(onClick = { create() }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
-                Text("Create list", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { save() }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
+                Text(if (list == null) "Create list" else "Save", style = MaterialTheme.typography.titleMedium)
             }
         }
+    }
+}
+
+@Composable
+private fun ColorDot(c: Int, number: Int, on: Boolean, onClick: () -> Unit) {
+    val s by animateFloatAsState(if (on) 1.15f else 1f, spring(dampingRatio = 0.5f), label = "dot")
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .semantics { selected = on; contentDescription = "Colour $number" }
+            .padding(4.dp)
+            .scale(s)
+            .border(if (on) 2.dp else 0.dp, if (on) listInk(c) else Color.Transparent, CircleShape)
+            .padding(4.dp)
+            .background(Color(c), CircleShape),
+    )
+}
+
+/** One icon to pick; null is the plain dot. */
+@Composable
+private fun IconChoice(icon: ListIcon?, color: Int, on: Boolean, onClick: () -> Unit) {
+    val ink = listInk(color)
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (on) ink.copy(alpha = 0.2f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .semantics { selected = on; contentDescription = icon?.label ?: "No icon" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (icon == null) ListDot(color, size = 12.dp)
+        else Icon(icon.image, contentDescription = null, tint = if (on) ink else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
     }
 }
 
