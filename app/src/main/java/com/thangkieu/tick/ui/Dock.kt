@@ -1,10 +1,15 @@
 package com.thangkieu.tick.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +28,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -44,9 +56,16 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, modifier: Modifier = Modifier, mic: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    // One light patch that slides to the tab you're on.
+    val at by animateFloatAsState(when (filter) { Filter.Today -> 0f; Filter.Upcoming -> 1f; else -> 2f }, spring(dampingRatio = 0.75f, stiffness = 380f), label = "tabAt")
+    val pill = scheme.primary.copy(alpha = 0.24f)
+    val press = remember { MutableInteractionSource() }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
-            Modifier.weight(1f).height(62.dp).background(scheme.surfaceContainerHigh, RoundedCornerShape(31.dp)).border(1.dp, scheme.panelEdge(), RoundedCornerShape(31.dp)).padding(4.dp),
+            Modifier.weight(1f).height(62.dp).background(scheme.surfaceContainerHigh, RoundedCornerShape(31.dp)).border(1.dp, scheme.panelEdge(), RoundedCornerShape(31.dp)).padding(4.dp).drawBehind {
+                val w = size.width / 3
+                drawRoundRect(pill, Offset(at * w, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+            },
         ) {
             Tab("Today", filter == Filter.Today, { onFilter(Filter.Today) }) { TodayIcon(size = 22.dp) }
             Tab("Upcoming", filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }) { Icon(TickIcons.CalendarDots, null, Modifier.size(22.dp)) }
@@ -57,9 +76,10 @@ fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, modi
             Modifier
                 .pileAnchor("bar", corner = 31.dp)
                 .size(62.dp)
+                .pressScale(press, 0.9f)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(scheme.primary, scheme.primary.deeper()), Offset.Zero, Offset.Infinite))
-                .clickable(role = Role.Button, onClick = onNewTask)
+                .clickable(interactionSource = press, indication = ripple(), role = Role.Button, onClick = onNewTask)
                 .semantics { contentDescription = "New task" },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Add, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(28.dp)) }
@@ -69,20 +89,26 @@ fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, modi
 @Composable
 private fun RowScope.Tab(label: String, on: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val fill by animateColorAsState(scheme.primary.copy(alpha = if (on) 0.24f else 0f), tween(200), label = "tabFill")
     val ink by animateColorAsState(if (on) scheme.primary else scheme.onSurfaceVariant, tween(200), label = "tabInk")
+    val bounce = remember { Animatable(1f) }
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        bounce.snapTo(0.8f)
+        bounce.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
+    }
     Column(
         Modifier
             .weight(1f)
             .fillMaxHeight()
             .clip(RoundedCornerShape(27.dp))
-            .background(fill)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics { selected = on; contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
-        CompositionLocalProvider(LocalContentColor provides ink) { icon() }
+        CompositionLocalProvider(LocalContentColor provides ink) {
+            Box(Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value }) { icon() }
+        }
         // With very large text the words no longer fit side by side; the icons carry on alone.
         if (LocalDensity.current.fontScale <= 1.2f) {
             Text(

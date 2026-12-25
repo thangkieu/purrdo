@@ -24,6 +24,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.thangkieu.tick.data.Backdrop
+import com.thangkieu.tick.data.PhotoTap
 import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -281,9 +283,9 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     if (!photo.ready) return
 
     val tapGuard = remember { TapGuard() }
-    fun toggle(t: TaskEntity) {
+    fun toggle(t: TaskEntity): Boolean {
         // A second tap on the same task straight after the first is ignored, so it can't count twice.
-        if (!tapGuard.allow(t.id, android.os.SystemClock.uptimeMillis())) return
+        if (!tapGuard.allow(t.id, android.os.SystemClock.uptimeMillis())) return false
         val nowDone = !t.done
         val result = vm.setDone(t.id, nowDone)
         if (nowDone) scope.launch {
@@ -299,6 +301,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 if (moved != null) vm.update(moved.before) else vm.setDone(t.id, false)
             }
         }
+        return true
     }
 
     var pendingDelete by remember { mutableStateOf<TaskEntity?>(null) }
@@ -362,6 +365,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onNewTask = { newTaskDay = null; newTask = true },
                             onNewTaskOn = { newTaskDay = it.toEpochDay(); newTask = true },
                             onPhotos = { if (s.photos.isEmpty()) choosePhoto() else photos = true },
+                            onPhotoTap = when {
+                                s.photoTap == PhotoTap.Nothing && s.backdrop == Backdrop.Photo -> null
+                                s.photoTap == PhotoTap.Next && s.backdrop == Backdrop.Photo && s.photos.size > 1 -> ({ vm.showNextPhoto(); Unit })
+                                s.photos.isEmpty() -> ::choosePhoto
+                                else -> ({ photos = true })
+                            },
                             header = header,
                             onNewList = { newList = true },
                             onEditList = { editList = it.id },
@@ -492,6 +501,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 photo = look?.image,
                 onMatchPhoto = vm::setMatchPhoto,
                 onPhotos = { colours = false; photos = true },
+                onPhotoTap = { vm.setPhotoTap(it) },
                 onBackdrop = vm::setBackdrop,
                 onDim = vm::setDim,
                 onBlur = vm::setBlur,

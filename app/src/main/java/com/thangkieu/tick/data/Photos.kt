@@ -21,6 +21,17 @@ enum class PhotoChange(val label: String) {
     }
 }
 
+/** What a tap on the header photo does. */
+enum class PhotoTap(val label: String) {
+    Photos("Your photos"),
+    Next("Next photo"),
+    Nothing("Nothing");
+
+    companion object {
+        fun from(name: String?): PhotoTap = entries.firstOrNull { it.name == name } ?: Photos
+    }
+}
+
 object Photos {
     const val MAX = 12
 

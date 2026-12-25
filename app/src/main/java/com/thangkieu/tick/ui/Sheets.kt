@@ -108,6 +108,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
+import com.thangkieu.tick.data.PhotoTap
 import com.thangkieu.tick.data.ThemeMode
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -230,7 +231,7 @@ fun NewTaskSheet(
                     }
                 },
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(modifier = Modifier.riseIn(3), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     PickChip(
                         icon = { Icon(Icons.Filled.DateRange, contentDescription = "Date", Modifier.size(18.dp)) },
@@ -401,6 +402,7 @@ fun ColourSheet(
     onPickPhoto: () -> Unit = {},
     onAdjustPhoto: () -> Unit = {},
     onPhotos: () -> Unit = {},
+    onPhotoTap: (PhotoTap) -> Unit = {},
     onMatchPhoto: (Boolean) -> Unit = {},
     onSaveBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
@@ -501,9 +503,27 @@ fun ColourSheet(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onAdjustPhoto) { Text("Move or zoom") }
-                    TextButton(onClick = onPhotos) { Text(if (settings.photos.size > 1) "Your ${settings.photos.size} photos" else "Add more photos") }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = onAdjustPhoto) { Text("Move or zoom") }
+                        TextButton(onClick = onPhotos) { Text(if (settings.photos.size > 1) "Your ${settings.photos.size} photos" else "Add more photos") }
+                    }
+                    Text("Tapping the photo", style = MaterialTheme.typography.titleMedium)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        PhotoTap.entries.forEachIndexed { i, tap ->
+                            SegmentedButton(
+                                selected = settings.photoTap == tap,
+                                onClick = { onPhotoTap(tap) },
+                                shape = SegmentedButtonDefaults.itemShape(index = i, count = PhotoTap.entries.size),
+                                icon = {},
+                            ) { Text(tap.label, maxLines = 1, softWrap = false) }
+                        }
+                    }
+                    if (settings.photoTap == PhotoTap.Next && settings.photos.size < 2) Text(
+                        "With only one photo, a tap opens Your photos so you can add more.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             AnimatedVisibility(

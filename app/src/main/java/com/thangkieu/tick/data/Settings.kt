@@ -94,6 +94,7 @@ data class AppSettings(
     val photoId: String? = null,
     val photoChangedAt: Long = 0L,
     val photoChange: PhotoChange = PhotoChange.Day,
+    val photoTap: PhotoTap = PhotoTap.Photos,
     /** Take the app's colour from the photo at the top. */
     val matchPhoto: Boolean = true,
     val falling: FallingEffect = FallingEffect.Off,
@@ -144,6 +145,7 @@ class SettingsStore(private val context: Context) {
     private val photoIdKey = stringPreferencesKey("photo_id")
     private val photoChangedKey = longPreferencesKey("photo_changed_at")
     private val photoChangeKey = stringPreferencesKey("photo_change")
+    private val photoTapKey = stringPreferencesKey("photo_tap")
     private val matchPhotoKey = booleanPreferencesKey("match_photo")
     private val fallingKey = stringPreferencesKey("falling_effect")
     private val pileUpKey = booleanPreferencesKey("pile_up")
@@ -173,6 +175,7 @@ class SettingsStore(private val context: Context) {
             photoId = it[photoIdKey],
             photoChangedAt = it[photoChangedKey] ?: 0L,
             photoChange = PhotoChange.from(it[photoChangeKey]),
+            photoTap = PhotoTap.from(it[photoTapKey]),
             matchPhoto = it[matchPhotoKey] ?: true,
             falling = FallingEffect.from(it[fallingKey]),
             pileUp = it[pileUpKey] ?: false,
@@ -292,6 +295,7 @@ class SettingsStore(private val context: Context) {
             it[pileUpKey] = b.pileUp
             it[showCompletedKey] = b.showCompleted
             it[photoChangeKey] = b.photoChange.name
+            it[photoTapKey] = b.photoTap.name
             it[matchPhotoKey] = b.matchPhoto
             it[backdropKey] = b.backdrop.name
             it[sortKey] = b.sortMode.name
@@ -315,6 +319,10 @@ class SettingsStore(private val context: Context) {
             it[photoChangeKey] = mode.name
             it[photoChangedKey] = now
         }
+    }
+
+    suspend fun setPhotoTap(tap: PhotoTap) {
+        context.settingsStore.edit { it[photoTapKey] = tap.name }
     }
 
     /** Adds photos, shows the first of them and switches the background to your photos. */
@@ -362,6 +370,11 @@ class SettingsStore(private val context: Context) {
         val s = current()
         if (s.backdrop != Backdrop.Photo || s.photos.size < 2) return
         if (!Photos.isDue(s.photoChange, s.photoChangedAt, now, opened)) return
+        showNextPhoto(now)
+    }
+
+    suspend fun showNextPhoto(now: Long) {
+        val s = current()
         val next = Photos.next(s.photos, s.photo?.id) ?: return
         showPhoto(next.id, now)
     }
