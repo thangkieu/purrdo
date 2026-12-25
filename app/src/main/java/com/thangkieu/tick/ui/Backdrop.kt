@@ -8,9 +8,12 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
@@ -283,20 +287,38 @@ private fun photoFade(): ContentTransform =
 
 private const val PHOTO_FADE = 700
 
+/** The new photo slides in from the right over the old one, which moves away more slowly underneath. */
+private fun photoSlide(): ContentTransform = ContentTransform(
+    slideInHorizontally(tween(PHOTO_SLIDE, easing = FastOutSlowInEasing)) { it },
+    // It stays a little longer than the slide, so quick taps never show a gap.
+    slideOutHorizontally(tween(PHOTO_SLIDE, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(1, delayMillis = PHOTO_SLIDE + 150)),
+    targetContentZIndex = photoLayer++,
+)
+
+private const val PHOTO_SLIDE = 450
+
 /** Each new photo goes above the ones before it, also when an earlier photo comes back mid-fade. */
 private var photoLayer = 1f
 
-/** The picture at the top: your photo, one of Purrdo's drawings, or a glow in the app colour. */
+/**
+ * The picture at the top: your photo, one of Purrdo's drawings, or a glow in the app colour.
+ * [slide] says whether a new photo slides in, because you asked for it with a tap, or fades in quietly by itself.
+ */
 @Composable
-fun HeaderPicture(backdrop: Backdrop, look: PhotoLook?, blur: Float, modifier: Modifier = Modifier) {
+fun HeaderPicture(backdrop: Backdrop, look: PhotoLook?, blur: Float, modifier: Modifier = Modifier, slide: () -> Boolean = { false }) {
     val accent = MaterialTheme.colorScheme.primary
+    // Counts the changes, so a photo that comes back mid-slide arrives like a new one instead of from where it was.
+    val id = look?.ref?.id
+    val last = remember { arrayOf(id) }
+    val turn = remember { intArrayOf(0) }
+    if (last[0] != id) { last[0] = id; turn[0]++ }
     AnimatedContent(
-        look,
-        transitionSpec = { photoFade() },
-        contentKey = { it?.ref?.id },
+        look to turn[0],
+        transitionSpec = { if (slide()) photoSlide() else photoFade() },
+        contentKey = { it.second },
         label = "headerPicture",
         modifier = modifier,
-    ) { l ->
+    ) { (l, _) ->
         Canvas(Modifier.fillMaxSize().then(if (l != null && blur > 0.01f && canBlur) Modifier.blur((36f * blur).dp) else Modifier)) {
             when {
                 l != null -> drawPhoto(l.image, l.ref)
