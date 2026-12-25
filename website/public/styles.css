@@ -94,6 +94,10 @@ h1, h2, h3, p { margin: 0; }
 .lead { font-size: clamp(18px, 2vw, 21px); color: var(--muted); max-width: 34em; }
 @media (max-width: 900px) { .lead { margin: 0 auto; } }
 .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
+.cta.center { justify-content: center; }
+.cta-note { margin: 14px 0 0; color: var(--muted); font-size: 15px; }
+.cta-note a { color: inherit; }
+#install { scroll-margin-top: 96px; }
 @media (max-width: 900px) { .cta { justify-content: center; } }
 .trust { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 28px; font-size: 14px; color: var(--muted); }
 @media (max-width: 900px) { .trust { justify-content: center; } }

@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="styles.css?v=1" />
+    <link rel="stylesheet" href="styles.css?v=2" />
   </head>
   <body>
     <header class="nav">
@@ -39,13 +39,14 @@
       <section class="hero">
         <div class="wrap">
           <div>
-            <span class="eyebrow"><i></i>Coming soon to Android</span>
+            <span class="eyebrow"><i></i>Now on Android</span>
             <h1>Say it.<br /><span class="grad">Purrdo sorts it.</span></h1>
             <p class="lead">A calm todo app that turns everything on your mind into a tidy list, with reminders, repeats and home-screen widgets. No account, and your tasks stay on your phone.</p>
             <div class="cta">
-              <a class="btn btn-primary" href="#features">See what it does</a>
-              <a class="btn btn-ghost" href="#privacy">How it keeps your data</a>
+              <a class="btn btn-primary" href="https://github.com/thangkieu/purrdo/releases/latest/download/purrdo.apk">Download for Android</a>
+              <a class="btn btn-ghost" href="#features">See what it does</a>
             </div>
+            <p class="cta-note">Free, for Android 8 and newer. <a href="#install">How to install</a></p>
             <div class="trust">
               <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>No account</span>
               <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>No ads or tracking</span>
@@ -350,7 +351,7 @@
         <div class="wrap">
           <div class="center reveal"><span class="kicker">FAQ</span><h2 class="h2">Questions</h2></div>
           <div class="faq">
-            <details class="reveal"><summary>When can I get Purrdo?</summary><p>Purrdo is coming soon to Android. This page will have the download link as soon as it's ready.</p></details>
+            <details class="reveal" id="install" open><summary>How do I install Purrdo?</summary><p><a href="https://github.com/thangkieu/purrdo/releases/latest/download/purrdo.apk">Download purrdo.apk</a> on your phone and open it. Android asks whether to allow installing apps from your browser: allow it, then tap Install. Newer versions install over the old one and keep your tasks. You can see what changed on the <a href="https://github.com/thangkieu/purrdo/releases/latest">release page</a>.</p></details>
             <details class="reveal"><summary>Does it work without the internet?</summary><p>Yes. Everything works offline. The internet is only used if you turn on Google Drive backup.</p></details>
             <details class="reveal"><summary>Which phones does the AI work on?</summary><p>Ramble uses Gemini Nano on phones that support Android's on-device AI. On other phones, Purrdo uses its own rules to find tasks, dates, times and lists, so Ramble works everywhere.</p></details>
             <details class="reveal"><summary>What if I change phones?</summary><p>Save a backup file or turn on Google Drive backup, then restore it on your new phone.</p></details>
@@ -362,7 +363,8 @@
         <div class="wrap reveal">
           <img src="assets/icon.png" alt="" width="96" height="96" />
           <h2 class="h2">Less on your mind.</h2>
-          <p class="sub" style="margin: 0 auto">Purrdo is coming soon to Android.</p>
+          <p class="sub" style="margin: 0 auto">Purrdo is free, with no account to make.</p>
+          <div class="cta center"><a class="btn btn-primary" href="https://github.com/thangkieu/purrdo/releases/latest/download/purrdo.apk">Download for Android</a></div>
         </div>
       </section>
     </main>
