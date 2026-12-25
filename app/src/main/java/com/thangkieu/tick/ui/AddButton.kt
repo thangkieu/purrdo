@@ -1,0 +1,198 @@
+package com.thangkieu.tick.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+
+/** How many times the button turns into the mic each time Purrdo opens, before it rests on the plus. */
+const val MIC_HINTS = 3
+
+/** What the add button needs to know about talking. */
+class MicState(
+    val listening: Boolean,
+    val level: Float,
+    /** Turns to the mic still to come; kept outside the button so opening a task doesn't start them over. */
+    val hintsLeft: Int,
+    val onHint: () -> Unit,
+    /** Answers whether it is now listening. */
+    val onHoldStart: () -> Boolean,
+    val onHoldEnd: () -> Unit,
+)
+
+/**
+ * One button for both ways to add: tap it to type a task, hold it to talk. The plus turns into a mic
+ * and back a few times so you know both are there.
+ */
+@Composable
+fun AddButton(mic: MicState, onNewTask: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val still = animationsRemoved()
+    val view = LocalView.current
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
+    val tap by rememberUpdatedState(onNewTask)
+    val state by rememberUpdatedState(mic)
+
+    var hint by remember { mutableStateOf(false) }
+    // The picture stays as it is under a finger.
+    LaunchedEffect(mic.listening, pressed) {
+        if (mic.listening || pressed) return@LaunchedEffect
+        while (true) {
+            if (hint) {
+                delay(2200)
+                hint = false
+            }
+            if (still || state.hintsLeft <= 0) break
+            delay(3200)
+            hint = true
+            state.onHint()
+        }
+    }
+
+    // 0 = the plus on a circle, 1 = the mic on a wavy one. Picture, shape and colour all follow it.
+    val turn by animateFloatAsState(
+        if (mic.listening || hint) 1f else 0f,
+        if (mic.listening) snap() else tween(520, easing = FastOutSlowInEasing),
+        label = "addTurn",
+    )
+    val held by animateFloatAsState(
+        if (mic.listening) 1.1f + mic.level * 0.12f else 1f,
+        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+        label = "held",
+    )
+    val micFill by animateColorAsState(if (mic.listening) scheme.error else scheme.primaryContainer, tween(200), label = "micColor")
+    val micInk by animateColorAsState(if (mic.listening) scheme.onError else scheme.onPrimaryContainer, tween(200), label = "micTint")
+    val addFill = Brush.linearGradient(listOf(scheme.primary, scheme.primary.deeper()), Offset.Zero, Offset.Infinite)
+
+    Box(
+        modifier
+            .size(62.dp)
+            .pressScale(press, 0.9f)
+            .graphicsLayer { scaleX = held; scaleY = held }
+            .drawBehind {
+                val shape = wavyCircle(center, size.minDimension / 2, turn)
+                if (turn < 1f) drawPath(shape, addFill)
+                if (turn > 0f) drawPath(shape, micFill, alpha = turn)
+            }
+            .clip(CircleShape)
+            .indication(press, ripple())
+            .semantics {
+                role = Role.Button
+                contentDescription = "New task. Hold to talk"
+                onClick(label = "Add a task") { tap(); true }
+            }
+            .onKeyEvent {
+                val enter = it.key == Key.Enter || it.key == Key.NumPadEnter || it.key == Key.DirectionCenter
+                if (enter && it.type == KeyEventType.KeyUp) tap()
+                enter
+            }
+            .focusable(interactionSource = press)
+            .pointerInput(Unit) {
+                var talkingSince = 0L
+                detectTapGestures(
+                    onPress = { at ->
+                        talkingSince = 0L
+                        val down = PressInteraction.Press(at)
+                        press.emit(down)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            press.tryEmit(PressInteraction.Release(down))
+                            if (talkingSince != 0L) {
+                                if (System.currentTimeMillis() - talkingSince < 400) Haptics.tooShort(view) else Haptics.release(view)
+                                state.onHoldEnd()
+                            }
+                        }
+                    },
+                    onLongPress = {
+                        if (state.onHoldStart()) {
+                            talkingSince = System.currentTimeMillis()
+                            Haptics.start(view)
+                        }
+                    },
+                    onTap = { tap() },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        // The plus spins out in the first half of the turn, the mic spins in during the second.
+        Icon(
+            Icons.Filled.Add,
+            contentDescription = null,
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(28.dp).graphicsLayer { alpha = ((0.5f - turn) / 0.2f).coerceIn(0f, 1f); rotationZ = turn * 180f },
+        )
+        Icon(
+            TickIcons.Mic,
+            contentDescription = null,
+            tint = micInk,
+            modifier = Modifier.size(26.dp).graphicsLayer { alpha = ((turn - 0.5f) / 0.2f).coerceIn(0f, 1f); rotationZ = (turn - 1f) * 180f },
+        )
+    }
+}
+
+/** A circle at [wave] 0 that grows eight soft lobes at 1, turning by one lobe on the way. Never wider than [radius]. */
+private fun wavyCircle(center: Offset, radius: Float, wave: Float): Path {
+    val lobes = 8
+    val steps = 144
+    return Path().apply {
+        for (i in 0 until steps) {
+            val a = 2f * PI.toFloat() * i / steps
+            val r = radius * (1f - wave * 0.04f * (1f - cos(lobes * a - wave * 2f * PI.toFloat())))
+            val x = center.x + r * cos(a)
+            val y = center.y + r * sin(a)
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+}

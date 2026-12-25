@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +36,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -52,14 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The floating bar: where you are, the voice button and the New task button. */
+/** The floating bar: where you are, and the button that adds a task by typing or talking. */
 @Composable
-fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, modifier: Modifier = Modifier, mic: @Composable () -> Unit) {
+fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, mic: MicState, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     // One light patch that slides to the tab you're on.
     val at by animateFloatAsState(when (filter) { Filter.Today -> 0f; Filter.Upcoming -> 1f; else -> 2f }, spring(dampingRatio = 0.75f, stiffness = 380f), label = "tabAt")
     val pill = scheme.primary.copy(alpha = 0.24f)
-    val press = remember { MutableInteractionSource() }
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.weight(1f).height(62.dp).background(scheme.surfaceContainerHigh, RoundedCornerShape(31.dp)).border(1.dp, scheme.panelEdge(), RoundedCornerShape(31.dp)).padding(4.dp).drawBehind {
@@ -71,18 +64,7 @@ fun Dock(filter: Filter, onFilter: (Filter) -> Unit, onNewTask: () -> Unit, modi
             Tab("Upcoming", filter == Filter.Upcoming, { onFilter(Filter.Upcoming) }) { Icon(TickIcons.CalendarDots, null, Modifier.size(22.dp)) }
             Tab("Lists", filter == Filter.All || filter is Filter.InList, { onFilter(Filter.All) }) { Icon(TickIcons.Tiles, null, Modifier.size(22.dp)) }
         }
-        Box(Modifier.pileAnchor("voice", corner = 26.dp, light = true)) { mic() }
-        Box(
-            Modifier
-                .pileAnchor("bar", corner = 31.dp)
-                .size(62.dp)
-                .pressScale(press, 0.9f)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(scheme.primary, scheme.primary.deeper()), Offset.Zero, Offset.Infinite))
-                .clickable(interactionSource = press, indication = ripple(), role = Role.Button, onClick = onNewTask)
-                .semantics { contentDescription = "New task" },
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Add, contentDescription = null, tint = scheme.onPrimary, modifier = Modifier.size(28.dp)) }
+        AddButton(mic, onNewTask, Modifier.pileAnchor("bar", corner = 31.dp))
     }
 }
 

@@ -101,7 +101,7 @@ data class AppSettings(
     /** Take the app's colour from the photo at the top. */
     val matchPhoto: Boolean = true,
     val falling: FallingEffect = FallingEffect.Off,
-    /** Let the falling effect pile up on the title, New task and the voice button. Off until you turn it on. */
+    /** Let the falling effect pile up on the title and the add button. Off until you turn it on. */
     val pileUp: Boolean = false,
     /** Whether the Completed section under a list is open. Closed until you open it. */
     val showCompleted: Boolean = false,

@@ -165,10 +165,7 @@ fun TaskListScreen(
     /** A tap on a date with nothing on it yet. */
     onNewTaskOn: (LocalDate) -> Unit,
     header: HeaderState,
-    micListening: Boolean,
-    micLevel: Float,
-    onHoldStart: () -> Boolean,
-    onHoldEnd: () -> Unit,
+    mic: MicState,
     sortMode: SortMode = SortMode.DatePriority,
     groupByDate: Boolean = true,
     onSort: () -> Unit = {},
@@ -433,7 +430,7 @@ fun TaskListScreen(
                     actionColor = MaterialTheme.colorScheme.primary,
                 )
             }
-            Dock(filter, go, onNewTask) { HoldMicButton(micListening, micLevel, onHoldStart, onHoldEnd) }
+            Dock(filter, go, onNewTask, mic)
         }
     }
 }
@@ -746,9 +743,9 @@ private fun EmptyState(doneCount: Int, filter: Filter, modifier: Modifier = Modi
     val line = when {
         allDone && filter == Filter.Today -> if (doneCount == 1) "You finished 1 task. Enjoy the rest of your day." else "You finished $doneCount tasks. Enjoy the rest of your day."
         allDone -> "Everything here is ticked off."
-        filter == Filter.Today -> "Nothing due today. Tap +, or hold the mic and talk."
-        filter == Filter.Upcoming -> "Nothing planned ahead. Tap +, or hold the mic and talk."
-        else -> "Tap +, or hold the mic and talk."
+        filter == Filter.Today -> "Nothing due today. Tap + to type, or hold it to talk."
+        filter == Filter.Upcoming -> "Nothing planned ahead. Tap + to type, or hold it to talk."
+        else -> "Tap + to type, or hold it to talk."
     }
     val scheme = MaterialTheme.colorScheme
     Column(

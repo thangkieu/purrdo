@@ -1,10 +1,5 @@
 package com.thangkieu.tick.ui
 
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -85,7 +80,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -107,7 +101,7 @@ private class Kept(val s: Suggestion, keep: Boolean = true) {
 }
 
 /**
- * Opens after you let go of the mic on the home screen: reads what you said, then shows the tasks it found.
+ * Opens after you let go of the add button on the home screen: reads what you said, then shows the tasks it found.
  * Untick any you don't want and tap OK to add the rest.
  */
 @Composable
@@ -182,48 +176,7 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, heard: String, onCl
     }
 }
 
-/** The mic on the home screen. Hold it to talk; let go to see your tasks. */
-@Composable
-fun HoldMicButton(listening: Boolean, level: Float, onHoldStart: () -> Boolean, onHoldEnd: () -> Unit) {
-    val held by animateFloatAsState(
-        if (listening) 1.15f + level * 0.12f else 1f,
-        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
-        label = "held",
-    )
-    val container by animateColorAsState(
-        if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondaryContainer, tween(200), label = "micColor",
-    )
-    val tint by animateColorAsState(
-        if (listening) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onSecondaryContainer, tween(200), label = "micTint",
-    )
-    val start by rememberUpdatedState(onHoldStart)
-    val end by rememberUpdatedState(onHoldEnd)
-    val view = LocalView.current
-    Box(
-        Modifier
-            .size(52.dp)
-            .scale(held)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(container)
-            .semantics { contentDescription = "Hold to talk and turn it into tasks" }
-            .pointerInput(Unit) {
-                detectTapGestures(onPress = {
-                    if (start()) {
-                        Haptics.start(view)
-                        val pressed = System.currentTimeMillis()
-                        tryAwaitRelease()
-                        if (System.currentTimeMillis() - pressed < 400) Haptics.tooShort(view) else Haptics.release(view)
-                        end()
-                    }
-                })
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(TickIcons.Mic, contentDescription = null, tint = tint)
-    }
-}
-
-/** Shows over the home screen while you hold the mic: rings that move with your voice and the words so far. */
+/** Shows over the home screen while you hold the add button: rings that move with your voice and the words so far. */
 @Composable
 fun ListeningOverlay(heard: String, level: Float, finishing: Boolean, onDevice: Boolean) {
     val pulse = rememberInfiniteTransition(label = "pulse")
@@ -356,7 +309,7 @@ private fun ReviewStage(
             modifier = Modifier.padding(top = 8.dp),
         )
         Text(
-            if (found.isEmpty()) "Hold the mic again and say each thing you need to do, like \"call the dentist tomorrow\"."
+            if (found.isEmpty()) "Hold + again and say each thing you need to do, like \"call the dentist tomorrow\"."
             else "Untick anything you don't want. You can change times and lists after adding." +
                 if (usedAi) "" else " Sorted with simple rules, so check the wording.",
             style = MaterialTheme.typography.bodyMedium,
