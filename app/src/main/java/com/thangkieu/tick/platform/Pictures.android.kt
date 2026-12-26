@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.thangkieu.tick.R
@@ -29,6 +30,8 @@ actual val Hanken = FontFamily(
     Font(R.font.hanken_grotesk_semibold, FontWeight.SemiBold),
     Font(R.font.hanken_grotesk_bold, FontWeight.Bold),
 )
+
+actual fun TextStyle.trueWeight(): TextStyle = this
 
 @Composable
 actual fun wallpaperColorScheme(dark: Boolean): ColorScheme? {

@@ -2,6 +2,7 @@ package com.thangkieu.tick.ui
 
 import com.thangkieu.tick.platform.Device
 import com.thangkieu.tick.platform.BackHandler
+import com.thangkieu.tick.platform.topStrip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -35,8 +36,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -135,7 +136,7 @@ fun RambleScreen(vm: MainViewModel, lists: List<ListEntity>, heard: String, onCl
     BackHandler { onClose() }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(topStrip).navigationBarsPadding().padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
             }

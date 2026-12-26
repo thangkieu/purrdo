@@ -3,16 +3,20 @@ package com.thangkieu.tick
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,14 +43,18 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.isTraySupported
 import androidx.compose.ui.window.rememberTrayState
@@ -56,6 +64,8 @@ import com.thangkieu.tick.platform.BackStack
 import com.thangkieu.tick.platform.DesktopApp
 import com.thangkieu.tick.platform.Hanken
 import com.thangkieu.tick.platform.LocalAppContext
+import com.thangkieu.tick.platform.LocalTitleBar
+import com.thangkieu.tick.platform.trueWeight
 import com.thangkieu.tick.platform.onMac
 import com.thangkieu.tick.data.SettingsStore
 import com.thangkieu.tick.reminders.Reminders
@@ -145,7 +155,16 @@ fun main(args: Array<String>) {
             state = windowState,
             onKeyEvent = { it.type == KeyEventType.KeyDown && it.key == Key.Escape && BackStack.back() },
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = Dimension(380, 560) }
+            // On a Mac the photo runs up behind the window's three buttons, except in full screen, where they hide.
+            val titleBar = if (onMac && windowState.placement != WindowPlacement.Fullscreen) TITLE_BAR else 0.dp
+            LaunchedEffect(Unit) {
+                window.minimumSize = Dimension(380, 560)
+                if (onMac) window.rootPane.run {
+                    putClientProperty("apple.awt.fullWindowContent", true)
+                    putClientProperty("apple.awt.transparentTitleBar", true)
+                    putClientProperty("apple.awt.windowTitleVisible", false)
+                }
+            }
             LaunchedEffect(asked) {
                 if (asked == 0) return@LaunchedEffect
                 if (onMac) Desktop.getDesktop().requestForeground(true)
@@ -161,10 +180,13 @@ fun main(args: Array<String>) {
                     }
                 }
             }
-            App(app, vm, launch, onOpenTask = { launch = Launch.OpenTask(it) }) { launch = null }
+            App(app, vm, launch, titleBar, onOpenTask = { launch = Launch.OpenTask(it) }) { launch = null }
         }
     }
 }
+
+/** The height macOS gives a title bar. */
+private val TITLE_BAR = 28.dp
 
 /** The tick the phone app shows in its status bar. */
 private val MenuBarIcon: ImageVector by lazy {
@@ -178,12 +200,14 @@ private val MenuBarIcon: ImageVector by lazy {
 }
 
 @Composable
-internal fun App(app: AppContext, vm: MainViewModel, launch: Launch? = null, onOpenTask: (Long) -> Unit = {}, onLaunchHandled: () -> Unit = {}) {
-    CompositionLocalProvider(LocalAppContext provides app) {
+internal fun App(app: AppContext, vm: MainViewModel, launch: Launch? = null, titleBar: Dp = 0.dp, onOpenTask: (Long) -> Unit = {}, onLaunchHandled: () -> Unit = {}) {
+    CompositionLocalProvider(LocalAppContext provides app, LocalTitleBar provides titleBar, LocalTextStyle provides TextStyle.Default.trueWeight()) {
         Box(Modifier.fillMaxSize()) {
             TickRoot(vm = vm, launch = launch, onLaunchHandled = onLaunchHandled)
-            RangCard(vm, onOpenTask, Modifier.align(Alignment.TopCenter).padding(16.dp))
+            RangCard(vm, onOpenTask, Modifier.align(Alignment.TopCenter).padding(16.dp).padding(top = titleBar))
             Messages(app, Modifier.align(Alignment.BottomCenter).padding(24.dp))
+            // This strip moves the window. Without this, holding it would also count as holding the photo.
+            Box(Modifier.fillMaxWidth().height(titleBar).pointerInput(Unit) { detectTapGestures {} })
         }
     }
 }

@@ -6,6 +6,7 @@ import com.thangkieu.tick.platform.animationsRemoved
 import com.thangkieu.tick.platform.Device
 import com.thangkieu.tick.platform.BackHandler
 import com.thangkieu.tick.platform.screenSize
+import com.thangkieu.tick.platform.topStrip
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -42,7 +43,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -237,7 +237,7 @@ fun TaskListScreen(
 
     // Sizes of the pinned part. The photo is taller on Today, where it also holds the next task.
     val density = LocalDensity.current
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val statusBar = topStrip.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val screen = screenSize().height.coerceIn(500.dp, 900.dp)
     val bar = statusBar + slimBarHeight()

@@ -5,6 +5,7 @@ package com.thangkieu.tick.ui
 import com.thangkieu.tick.platform.BackHandler
 import com.thangkieu.tick.platform.keyboardShown
 import com.thangkieu.tick.platform.rememberHaptics
+import com.thangkieu.tick.platform.topStrip
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.animation.core.tween
@@ -36,7 +37,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -188,7 +189,7 @@ fun DetailScreen(
                     resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 ),
         ) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(topStrip).navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { leave() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {

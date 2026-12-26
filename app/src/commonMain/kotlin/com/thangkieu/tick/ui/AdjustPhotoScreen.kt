@@ -4,6 +4,7 @@ import com.thangkieu.tick.platform.Device
 import com.thangkieu.tick.platform.canBlur
 import com.thangkieu.tick.platform.BackHandler
 import com.thangkieu.tick.platform.screenSize
+import com.thangkieu.tick.platform.topStrip
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -18,8 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -82,7 +83,7 @@ fun AdjustPhotoScreen(
     val shade = shadeOf(MaterialTheme.colorScheme.primary)
 
     Column(Modifier.fillMaxSize().background(shade)) {
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(topStrip).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onCancel) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White) }
             Text(if (video) "Place your video" else "Place your photo", style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.weight(1f))
             TextButton(onClick = onChooseAnother) { Text("Choose another", color = glowOf(MaterialTheme.colorScheme.primary)) }

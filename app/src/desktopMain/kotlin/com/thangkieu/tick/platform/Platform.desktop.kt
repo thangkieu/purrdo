@@ -1,5 +1,6 @@
 package com.thangkieu.tick.platform
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
@@ -10,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -79,6 +81,12 @@ actual fun screenSize(): DpSize {
     val size = LocalWindowInfo.current.containerSize
     return with(LocalDensity.current) { DpSize(size.width.toDp(), size.height.toDp()) }
 }
+
+/** How much of the window's top the photo shares with the window's three buttons. */
+internal val LocalTitleBar = staticCompositionLocalOf { 0.dp }
+
+@get:Composable
+actual val topStrip: WindowInsets get() = WindowInsets(top = LocalTitleBar.current)
 
 /** What Escape goes back to, the newest last. */
 internal object BackStack {
