@@ -13,6 +13,9 @@ import java.io.File
 expect object CoverVideo {
     fun file(context: AppContext, id: String): File
 
+    /** Every video file there is, by id. */
+    fun all(context: AppContext): List<Pair<String, File>>
+
     fun pendingFile(context: AppContext): File
 
     fun isVideo(context: AppContext, place: String): Boolean

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. Google's backup stops at 25 MB for one app, so your photos stay out of it and your tasks always
+     fit. Copying straight to a new phone (device-transfer) has no such limit and is left as it is: it takes the photos too. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="photos" />
+        <exclude domain="file" path="backdrop.jpg" />
+        <exclude domain="file" path="backdrop_new.jpg" />
+    </cloud-backup>
+</data-extraction-rules>

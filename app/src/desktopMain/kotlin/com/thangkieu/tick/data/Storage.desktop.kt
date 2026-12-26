@@ -10,6 +10,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.thangkieu.tick.platform.AppContext
+import com.thangkieu.tick.platform.cacheFolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.OutputStream
 
 actual val AppContext.settingsStore: DataStore<Preferences> get() = settings
 
@@ -72,18 +74,25 @@ actual object BackupFiles {
 
     actual fun safetyFile(context: AppContext) = File(context.folder, "before-restore.json")
 
-    actual fun write(context: AppContext, place: String, json: String): Boolean = runCatching { File(place).writeText(json) }.isSuccess
+    actual fun pickedFile(context: AppContext) = File(context.cacheFolder, "backup-to-restore")
 
-    actual fun read(context: AppContext, place: String): String? = runCatching { File(place).readText() }.getOrNull()
+    actual fun write(context: AppContext, place: String, save: (OutputStream) -> Unit): Boolean = runCatching { File(place).outputStream().use(save) }.isSuccess
+
+    actual fun fetch(context: AppContext, place: String): File? = copyPicked({ File(place).inputStream() }, pickedFile(context))
 
     actual fun keepFolder(context: AppContext, folder: String) {}
 
     actual fun releaseFolder(context: AppContext, folder: String) {}
 
-    actual fun writeToFolder(context: AppContext, folder: String, name: String, json: String): Boolean {
-        if (!write(context, File(folder, name).path, json)) return false
+    actual fun writeToFolder(context: AppContext, folder: String, name: String, save: (OutputStream) -> Unit): Boolean {
+        val file = File(folder, name)
+        if (!write(context, file.path, save)) {
+            // Half a backup would take the place of a good one.
+            file.delete()
+            return false
+        }
         // The names carry the date and time, so sorting by name puts the newest last.
-        File(folder).listFiles { f -> f.name.startsWith("purrdo-backup-") && f.name.endsWith(".json") }.orEmpty()
+        File(folder).listFiles { f -> BackupFormat.isBackup(f.name) }.orEmpty()
             .sortedBy { it.name }.dropLast(KEEP).forEach { it.delete() }
         return true
     }

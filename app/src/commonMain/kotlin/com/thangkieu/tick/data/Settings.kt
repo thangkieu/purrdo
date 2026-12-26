@@ -321,8 +321,8 @@ class SettingsStore(private val context: AppContext) {
         return n
     }
 
-    /** Puts back the look and task settings from a backup. Your photos and the weekly folder stay as they are. */
-    suspend fun restoreFrom(b: AppSettings) {
+    /** Puts back the look and task settings from a backup, and its photos if it has [covers]. The weekly folder stays as it is. */
+    suspend fun restoreFrom(b: AppSettings, covers: Covers?, now: Long) {
         context.settingsStore.edit {
             it[colorKey] = b.color.name
             it[wallpaperKey] = b.matchWallpaper
@@ -336,7 +336,12 @@ class SettingsStore(private val context: AppContext) {
             it[photoChangeKey] = b.photoChange.name
             it[photoTapKey] = b.photoTap.name
             it[matchPhotoKey] = b.matchPhoto
-            it[backdropKey] = b.backdrop.name
+            if (covers != null) {
+                it[photosKey] = Photos.encode(covers.list)
+                if (covers.shown == null) it.remove(photoIdKey) else it[photoIdKey] = covers.shown
+                it[photoChangedKey] = now
+            }
+            it[backdropKey] = (if (b.backdrop == Backdrop.Photo && photosIn(it).isEmpty()) Backdrop.None else b.backdrop).name
             it[sortKey] = b.sortMode.name
             it[groupKey] = b.groupByDate
         }
@@ -390,9 +395,19 @@ class SettingsStore(private val context: AppContext) {
         }
     }
 
-    suspend fun removePhoto(id: String) {
+    suspend fun setPhotoOrder(ids: List<String>) {
+        context.settingsStore.edit { it[photosKey] = Photos.encode(Photos.reorder(photosIn(it), ids)) }
+    }
+
+    /** Takes a photo off the list. Its files stay, so [putBackPhoto] can undo it. Null when it wasn't there. */
+    suspend fun removePhoto(id: String): RemovedPhoto? {
+        var removed: RemovedPhoto? = null
         context.settingsStore.edit { p ->
             val old = photosIn(p)
+            val index = old.indexOfFirst { it.id == id }
+            if (index < 0) return@edit
+            val showing = old.firstOrNull { it.id == p[photoIdKey] } ?: old.first()
+            removed = RemovedPhoto(old[index], index, shown = showing.id == id && p[backdropKey] == Backdrop.Photo.name)
             val left = old.filter { it.id != id }
             // Removing the one on show moves on to the one after it.
             if ((p[photoIdKey] ?: old.firstOrNull()?.id) == id) {
@@ -401,6 +416,19 @@ class SettingsStore(private val context: AppContext) {
             }
             p[photosKey] = Photos.encode(left)
             if (left.isEmpty() && p[backdropKey] == Backdrop.Photo.name) p[backdropKey] = Backdrop.None.name
+        }
+        return removed
+    }
+
+    /** Undoes [removePhoto]. */
+    suspend fun putBackPhoto(removed: RemovedPhoto, now: Long) {
+        context.settingsStore.edit {
+            it[photosKey] = Photos.encode(Photos.putBack(photosIn(it), removed))
+            if (removed.shown) {
+                it[photoIdKey] = removed.ref.id
+                it[photoChangedKey] = now
+                it[backdropKey] = Backdrop.Photo.name
+            }
         }
     }
 

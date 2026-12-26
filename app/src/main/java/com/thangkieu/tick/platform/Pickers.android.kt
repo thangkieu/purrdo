@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.thangkieu.tick.data.BackupPack
 import com.thangkieu.tick.data.DriveAccess
 import com.thangkieu.tick.data.DriveAuth
 import com.thangkieu.tick.data.DriveConsent
@@ -23,14 +24,14 @@ actual fun rememberCoverPicker(onPicked: (List<String>) -> Unit): () -> Unit {
 
 @Composable
 actual fun rememberSavePicker(onPicked: (String?) -> Unit): (String) -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { onPicked(it?.toString()) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupPack.TYPE)) { onPicked(it?.toString()) }
     return { launcher.launch(it) }
 }
 
 @Composable
 actual fun rememberOpenPicker(onPicked: (String?) -> Unit): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { onPicked(it?.toString()) }
-    return { launcher.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) }
+    return { launcher.launch(arrayOf(BackupPack.TYPE, "application/json", "application/octet-stream", "text/plain", "*/*")) }
 }
 
 @Composable

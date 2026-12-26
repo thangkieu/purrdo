@@ -91,6 +91,11 @@ object BackdropPhoto {
     fun file(context: AppContext, id: String): File =
         if (id == Photos.FIRST_ID) File(context.filesFolder, "backdrop.jpg") else File(File(context.filesFolder, "photos"), "$id.jpg")
 
+    /** Every photo file there is, by id. */
+    fun all(context: AppContext): List<Pair<String, File>> =
+        File(context.filesFolder, "photos").listFiles().orEmpty().map { it.nameWithoutExtension to it } +
+            listOf(Photos.FIRST_ID to file(context, Photos.FIRST_ID)).filter { it.second.exists() }
+
     fun pendingFile(context: AppContext) = File(context.filesFolder, "backdrop_new.jpg")
 
     /** Copies a picked photo into Purrdo, smaller and upright. Returns false if it can't be read. */

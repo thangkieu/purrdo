@@ -53,6 +53,7 @@ actual val LocalAppContext: ProvidableCompositionLocal<AppContext> get() = local
 actual val AppContext.whole: AppContext get() = this
 
 actual val AppContext.filesFolder: File get() = folder
+actual val AppContext.cacheFolder: File get() = File(folder, "cache").apply { mkdirs() }
 actual val AppContext.localFolder: File get() = folder
 
 actual object Device {

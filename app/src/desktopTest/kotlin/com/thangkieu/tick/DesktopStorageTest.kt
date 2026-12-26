@@ -65,8 +65,8 @@ class DesktopStorageTest {
     fun theWeeklyFolderKeepsTheLastFive() {
         val folder = temp.newFolder()
         File(folder, "mine.json").writeText("{}")
-        for (day in 1..7) assertTrue(BackupFiles.writeToFolder(DesktopApp(temp.newFolder()), folder.path, "purrdo-backup-2026-12-0$day-0900.json", "{}"))
-        assertEquals((3..7).map { "purrdo-backup-2026-12-0$it-0900.json" } + "mine.json", folder.list()!!.sortedBy { if (it == "mine.json") "z" else it })
+        for (day in 1..7) assertTrue(BackupFiles.writeToFolder(DesktopApp(temp.newFolder()), folder.path, "purrdo-backup-2026-12-0$day-0900.zip") { it.write(1) })
+        assertEquals((3..7).map { "purrdo-backup-2026-12-0$it-0900.zip" } + "mine.json", folder.list()!!.sortedBy { if (it == "mine.json") "z" else it })
     }
 
     @Test

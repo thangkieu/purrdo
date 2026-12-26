@@ -28,6 +28,9 @@ actual class Speech actual constructor(context: AppContext) {
 actual object CoverVideo {
     actual fun file(context: AppContext, id: String) = File(context.folder, "videos/$id.mp4")
 
+    actual fun all(context: AppContext) =
+        File(context.folder, "videos").listFiles().orEmpty().map { it.nameWithoutExtension to it }
+
     actual fun pendingFile(context: AppContext) = File(context.folder, "backdrop_new.mp4")
 
     actual fun isVideo(context: AppContext, place: String) = false

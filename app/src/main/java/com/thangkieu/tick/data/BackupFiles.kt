@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.File
+import java.io.OutputStream
 
 /** Reading and writing backup files: one you pick, the weekly folder, and the safety copy made before a restore. */
 actual object BackupFiles {
@@ -12,13 +13,14 @@ actual object BackupFiles {
 
     actual fun safetyFile(context: Context) = File(context.filesDir, "before-restore.json")
 
-    actual fun write(context: Context, place: String, json: String): Boolean = runCatching {
-        context.contentResolver.openOutputStream(Uri.parse(place), "wt")?.use { it.write(json.toByteArray()) } != null
+    actual fun pickedFile(context: Context) = File(context.cacheDir, "backup-to-restore")
+
+    actual fun write(context: Context, place: String, save: (OutputStream) -> Unit): Boolean = runCatching {
+        context.contentResolver.openOutputStream(Uri.parse(place), "wt")?.use(save) != null
     }.getOrDefault(false)
 
-    actual fun read(context: Context, place: String): String? = runCatching {
-        context.contentResolver.openInputStream(Uri.parse(place))?.use { it.readBytes().decodeToString() }
-    }.getOrNull()
+    actual fun fetch(context: Context, place: String): File? =
+        copyPicked({ context.contentResolver.openInputStream(Uri.parse(place))!! }, pickedFile(context))
 
     private const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -31,11 +33,15 @@ actual object BackupFiles {
     }
 
     /** Saves a new file into the weekly folder and removes the oldest so only the last five stay. */
-    actual fun writeToFolder(context: Context, folder: String, name: String, json: String): Boolean = runCatching {
+    actual fun writeToFolder(context: Context, folder: String, name: String, save: (OutputStream) -> Unit): Boolean = runCatching {
         val tree = Uri.parse(folder)
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val doc = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", name) ?: return false
-        if (!write(context, doc.toString(), json)) return false
+        val doc = DocumentsContract.createDocument(context.contentResolver, parent, BackupPack.TYPE, name) ?: return false
+        if (!write(context, doc.toString(), save)) {
+            // Half a backup would take the place of a good one.
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, doc) }
+            return false
+        }
         prune(context, tree)
         true
     }.getOrDefault(false)
@@ -51,7 +57,7 @@ actual object BackupFiles {
             while (c.moveToNext()) {
                 val id = c.getString(0) ?: continue
                 val name = c.getString(1) ?: continue
-                if (name.startsWith("purrdo-backup-") && name.endsWith(".json")) found += id to name
+                if (BackupFormat.isBackup(name)) found += id to name
             }
         }
         // The names carry the date and time, so sorting by name puts the newest last.

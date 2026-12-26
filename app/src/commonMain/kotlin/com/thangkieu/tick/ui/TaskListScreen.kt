@@ -167,6 +167,10 @@ fun TaskListScreen(
     onPhotos: () -> Unit,
     /** A tap on the photo itself; null when it does nothing. */
     onPhotoTap: (() -> Unit)?,
+    /** Holding the photo opens your photos. */
+    onPhotoHold: () -> Unit,
+    /** Moves on to the next photo; null when there is only one. */
+    onNextPhoto: (() -> Unit)?,
     /** A tap on a date with nothing on it yet. */
     onNewTaskOn: (LocalDate) -> Unit,
     header: HeaderState,
@@ -300,13 +304,21 @@ fun TaskListScreen(
     }
     Box(Modifier.fillMaxSize()) {
         val changePhoto by rememberUpdatedState(onPhotoTap)
+        val openPhotos by rememberUpdatedState(onPhotoHold)
+        val haptics = LocalHapticFeedback.current
         val pinnedAtRest = with(density) { (header.bar + header.underBar).toDp() }
         LazyColumn(
             state = list,
             modifier = Modifier
                 .fillMaxSize()
                 // A tap on the open photo changes it. It is caught here, not on the header, so dragging the photo still scrolls.
-                .pointerInput(header) { detectTapGestures { if (header.folded <= 0.4f && it.y < header.photoBottom) changePhoto?.invoke() } }
+                .pointerInput(header) {
+                    fun onPhoto(at: Offset) = header.folded <= 0.4f && at.y < header.photoBottom
+                    detectTapGestures(
+                        onLongPress = { if (onPhoto(it)) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); openPhotos() } },
+                        onTap = { if (onPhoto(it)) changePhoto?.invoke() },
+                    )
+                }
                 .graphicsLayer { translationX = slide.value * 40.dp.toPx(); alpha = 1f - abs(slide.value) }
                 // Rows disappear under the edge of the photo, so the picture never shows through them.
                 .drawWithContent { clipRect(top = header.pinnedBottom) { this@drawWithContent.drawContent() } },
@@ -397,6 +409,9 @@ fun TaskListScreen(
             done = todayDone.size,
             total = todayOpen.size + todayDone.size,
             onBack = if (filter is Filter.InList) ({ go(Filter.All) }) else null,
+            onPhotoTap = onPhotoTap,
+            onPhotoHold = onPhotoHold,
+            onNextPhoto = onNextPhoto,
         ) {
             if (filter is Filter.InList) {
                 var menu by remember { mutableStateOf(false) }

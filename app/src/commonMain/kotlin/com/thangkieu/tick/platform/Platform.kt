@@ -15,6 +15,9 @@ expect val AppContext.whole: AppContext
 
 /** Where the app keeps its files, and where it keeps the ones that must not end up on another device. */
 expect val AppContext.filesFolder: File
+
+/** For files that are only needed for a moment. */
+expect val AppContext.cacheFolder: File
 expect val AppContext.localFolder: File
 
 /** What Purrdo runs on, for the places where it says or does something else there. */

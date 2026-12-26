@@ -25,6 +25,7 @@ actual val LocalAppContext: ProvidableCompositionLocal<Context> get() = LocalCon
 actual val Context.whole: Context get() = applicationContext
 
 actual val Context.filesFolder: File get() = filesDir
+actual val Context.cacheFolder: File get() = cacheDir
 actual val Context.localFolder: File get() = noBackupFilesDir
 
 actual object Device {
