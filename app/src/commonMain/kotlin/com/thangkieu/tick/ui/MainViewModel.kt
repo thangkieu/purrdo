@@ -33,6 +33,9 @@ import com.thangkieu.tick.data.DriveAuth
 import com.thangkieu.tick.data.DriveBackup
 import com.thangkieu.tick.data.DriveFile
 import com.thangkieu.tick.data.DriveSync
+import com.thangkieu.tick.data.SafetyCopies
+import com.thangkieu.tick.platform.deviceLabel
+import com.thangkieu.tick.platform.filesFolder
 import com.thangkieu.tick.data.BackgroundSync
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -185,9 +188,11 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
 
     private val coverFiles = BackupPack.CoverFiles({ BackdropPhoto.file(app, it) }, { CoverVideo.file(app, it) })
 
-    private fun safetyPhotos(): Set<String> = runCatching {
-        BackupFormat.fromJson(BackupFiles.safetyFile(app).readText())?.covers?.list?.map { it.id }?.toSet()
-    }.getOrNull().orEmpty()
+    private val safety = SafetyCopies(app.filesFolder)
+
+    private fun safetyPhotos(): Set<String> = safety.all().flatMap { f ->
+        runCatching { BackupFormat.fromJson(f.readText())?.covers?.list?.map { it.id } }.getOrNull().orEmpty()
+    }.toSet()
 
     /**
      * Puts the list of photos and their files in step. A phone set up from Android's own backup knows about photos it
@@ -244,9 +249,10 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
 
     /** The copy saved just before the last restore, if there is one. */
     suspend fun readSafetyCopy(): BackupData? = withContext(Dispatchers.IO) {
-        val f = BackupFiles.safetyFile(app)
-        if (f.exists()) BackupFormat.fromJson(f.readText()) else null
+        safety.newest()?.let { BackupFormat.fromJson(it.readText()) }
     }
+
+    fun hasSafetyCopy() = safety.newest() != null
 
     /** Saves your current tasks as a safety copy, then replaces them with the backup's. */
     suspend fun restore(data: BackupData, fromSafetyCopy: Boolean): Boolean = withContext(Dispatchers.IO) {
@@ -254,11 +260,12 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
             // The photos come first: if they don't fit on the phone, nothing has changed yet.
             val ready = data.copy(covers = BackupPack.unpack(data, coverFiles, System.currentTimeMillis()))
             if (fromSafetyCopy) {
+                val used = safety.newest()
                 repo.replaceWith(ready)
-                BackupFiles.safetyFile(app).delete()
+                used?.delete()
             } else {
                 // Only the list of photos: their files stay where they are for as long as this copy names them.
-                BackupFiles.safetyFile(app).writeText(BackupFormat.toJson(repo.backupData(coverFiles)))
+                safety.add(BackupFormat.toJson(repo.backupData(coverFiles)))
                 repo.replaceWith(ready)
             }
             true
@@ -308,8 +315,8 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
 
     /** Turns sync on. It saves a backup first, so there's a way back if two phones' tasks shouldn't have been joined. */
     suspend fun driveSyncOn(token: String): String? = withContext(Dispatchers.IO) {
-        driveBackupNow(token, videos = false)?.let { return@withContext it }
-        repo.settingsStore.setDriveSync(true)
+        if (!repo.isEmpty()) driveBackupNow(token, videos = false)?.let { return@withContext it }
+        DriveSync.turnOn(app)
         BackgroundSync.keepGoing(app)
         driveSyncNow(token)
     }
@@ -345,7 +352,7 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
             runCatching { BackupPack.write(file.outputStream(), data, coverFiles, videos) }
                 .onFailure { return@withContext "Purrdo couldn't make the backup. Check that your ${Device.name} has some free space." }
             runCatching {
-                val count = DriveBackup.upload(token, data, file)
+                val count = DriveBackup.upload(token, data, file, DriveSync.device(app), app.deviceLabel())
                 repo.settingsStore.setDriveSaved(data.savedAt, count)
             }.exceptionOrNull()?.let { DriveBackup.problem(it) }
         } finally {
@@ -355,7 +362,7 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
 
     /** The backups in your Drive folder, newest first, or the problem. */
     suspend fun driveList(token: String): Result<List<DriveFile>> = withContext(Dispatchers.IO) {
-        runCatching { DriveBackup.list(token) }.recoverCatching { throw Exception(DriveBackup.problem(it)) }
+        runCatching { DriveBackup.list(token, DriveSync.device(app)) }.recoverCatching { throw Exception(DriveBackup.problem(it)) }
     }
 
     suspend fun driveRead(token: String, id: String): BackupData? = withContext(Dispatchers.IO) {
@@ -385,7 +392,7 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
     suspend fun driveWeeklyIfDue(): Boolean = withContext(Dispatchers.IO) {
         val s = repo.settingsStore.current()
         if (!s.driveConnected || !s.driveWeekly) return@withContext false
-        if (System.currentTimeMillis() - s.driveLastAt < WEEK_MS) return@withContext false
+        if (System.currentTimeMillis() - s.driveLastAt < WEEK_MS || repo.isEmpty()) return@withContext false
         val ok = when (val a = DriveAccess.authorize(app)) {
             is DriveAuth.Token -> driveBackupNow(a.token, videos = false) == null
             else -> false

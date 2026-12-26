@@ -56,6 +56,8 @@ actual val AppContext.filesFolder: File get() = folder
 actual val AppContext.cacheFolder: File get() = File(folder, "cache").apply { mkdirs() }
 actual val AppContext.localFolder: File get() = folder
 
+actual fun AppContext.deviceLabel(): String = Device.name
+
 actual object Device {
     actual val name = "Mac"
     actual val isPhone = false

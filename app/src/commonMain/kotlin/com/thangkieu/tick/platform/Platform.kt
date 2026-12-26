@@ -39,6 +39,9 @@ expect object Device {
     val hasWallpaperColours: Boolean
 }
 
+/** What you call this device, to tell its backups from those of your others. */
+expect fun AppContext.deviceLabel(): String
+
 expect fun AppContext.uses24Hours(): Boolean
 
 /** Redraws the home screen widgets, where there are any. */

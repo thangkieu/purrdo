@@ -11,11 +11,17 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 
-/** One Purrdo backup file in Drive. The counts come from labels Purrdo puts on the file when it saves it. */
-data class DriveFile(val id: String, val name: String, val createdAt: Long, val tasks: Int?, val lists: Int?)
+/**
+ * One Purrdo backup file in Drive. The counts and the device come from labels Purrdo puts on the file when it saves it.
+ * [device] is null for backups from before they had that label. [here] means this device made it.
+ */
+data class DriveFile(
+    val id: String, val name: String, val createdAt: Long, val tasks: Int?, val lists: Int?,
+    val device: String? = null, val here: Boolean = false,
+)
 
 /** One phone's sync file. [md5] changes whenever that phone sends something new. */
-data class SyncFile(val id: String, val device: String, val md5: String?)
+data class SyncFile(val id: String, val name: String, val device: String, val md5: String?)
 
 /** What came back when Purrdo asked Google for Drive access. */
 sealed interface DriveAuth {
@@ -82,14 +88,25 @@ object DriveBackup {
         JSONObject(call("POST", "$API/files?fields=id", token, body, "application/json; charset=UTF-8")).getString("id")
     }
 
-    /** Saves one backup, already written to [file], into the folder, then removes the oldest so only the last five stay. Returns how many are there. */
-    suspend fun upload(token: String, data: BackupData, file: File): Int = withContext(Dispatchers.IO) {
+    /**
+     * Drive takes at most 124 bytes for a label and its value together. This leaves room for the label, without
+     * cutting a letter in two.
+     */
+    internal fun labelFor(name: String): String {
+        var end = name.length
+        while (name.substring(0, end).toByteArray().size > 100) end = name.offsetByCodePoints(end, -1)
+        return name.substring(0, end)
+    }
+
+    /** Saves one backup, already written to [file], into the folder, then removes the oldest from [device] so only its last five stay. Returns how many it has there. */
+    suspend fun upload(token: String, data: BackupData, file: File, device: String, deviceName: String): Int = withContext(Dispatchers.IO) {
         val folder = folder(token)
         val meta = JSONObject()
             .put("name", BackupFormat.fileName(data.savedAt))
             .put("mimeType", BackupPack.TYPE)
             .put("parents", org.json.JSONArray().put(folder))
-            .put("appProperties", JSONObject().put("app", "purrdo").put("tasks", data.tasks.size.toString()).put("lists", data.lists.size.toString()))
+            .put("appProperties", JSONObject().put("app", "purrdo").put("tasks", data.tasks.size.toString()).put("lists", data.lists.size.toString())
+                .put("device", device).put("deviceName", labelFor(deviceName)))
         // The first call says what is coming and gets an address for it; the second sends the file there.
         val start = meta.toString().toByteArray()
         val address = exchange(
@@ -97,7 +114,8 @@ object DriveBackup {
             mapOf("X-Upload-Content-Type" to BackupPack.TYPE, "X-Upload-Content-Length" to file.length().toString()),
         ) { it.getHeaderField("Location") ?: throw DriveError(it.responseCode, "Drive gave no address for the file") }
         exchange("PUT", address, token, BackupPack.TYPE, file.length(), { out -> file.inputStream().use { it.copyTo(out) } }, wait = 120_000) { }
-        val all = list(token, folder)
+        // Only this device's own: another one's, or one from before the label, may be the copy you need.
+        val all = list(token, device, folder).filter { it.here }
         all.drop(KEEP).forEach { runCatching { call("DELETE", "$API/files/${it.id}", token) } }
         minOf(all.size, KEEP)
     }
@@ -117,13 +135,18 @@ object DriveBackup {
     /** Every phone's sync file, wherever in Drive it is now. */
     fun syncFiles(token: String): List<SyncFile> {
         val q = "appProperties has { key='kind' and value='sync' } and trashed = false"
-        val found = mutableListOf<SyncFile>()
+        return search(token, q, "createdTime", "id,name,md5Checksum,appProperties").map {
+            SyncFile(it.getString("id"), it.optString("name"), it.getJSONObject("appProperties").optString("device"), it.optString("md5Checksum").ifBlank { null })
+        }
+    }
+
+    /** Every file that fits [q], also when Drive needs several answers for them. */
+    private fun search(token: String, q: String, order: String, fields: String): List<JSONObject> {
+        val found = mutableListOf<JSONObject>()
         var page = ""
         do {
-            val o = JSONObject(call("GET", "$API/files?q=${enc(q)}&orderBy=createdTime&pageSize=100&spaces=drive&fields=nextPageToken,files(id,md5Checksum,appProperties)$page", token))
-            o.getJSONArray("files").objects().mapTo(found) {
-                SyncFile(it.getString("id"), it.getJSONObject("appProperties").optString("device"), it.optString("md5Checksum").ifBlank { null })
-            }
+            val o = JSONObject(call("GET", "$API/files?q=${enc(q)}&orderBy=${enc(order)}&pageSize=100&spaces=drive&fields=nextPageToken,files($fields)$page", token))
+            found += o.getJSONArray("files").objects()
             val next = o.optString("nextPageToken")
             page = "&pageToken=" + enc(next)
         } while (next.isNotBlank())
@@ -147,15 +170,11 @@ object DriveBackup {
 
     fun text(token: String, id: String): String = call("GET", "$API/files/$id?alt=media", token)
 
-    /** The backups in the folder, newest first. */
-    suspend fun list(token: String, folderId: String? = null): List<DriveFile> = withContext(Dispatchers.IO) {
+    /** The backups in the folder from all your devices, newest first. [device] is this one. */
+    suspend fun list(token: String, device: String, folderId: String? = null): List<DriveFile> = withContext(Dispatchers.IO) {
         val folder = folderId ?: folder(token)
         val q = "'$folder' in parents and trashed = false and mimeType != '$FOLDER_TYPE'"
-        val files = JSONObject(
-            call("GET", "$API/files?q=${enc(q)}&orderBy=createdTime%20desc&pageSize=50&spaces=drive&fields=files(id,name,createdTime,appProperties)", token),
-        ).getJSONArray("files")
-        (0 until files.length()).map { i ->
-            val o = files.getJSONObject(i)
+        search(token, q, "createdTime desc", "id,name,createdTime,appProperties").map { o ->
             val props = o.optJSONObject("appProperties")
             DriveFile(
                 id = o.getString("id"),
@@ -163,6 +182,8 @@ object DriveBackup {
                 createdAt = runCatching { Instant.parse(o.getString("createdTime")).toEpochMilli() }.getOrDefault(0L),
                 tasks = props?.optString("tasks")?.toIntOrNull(),
                 lists = props?.optString("lists")?.toIntOrNull(),
+                device = props?.optString("deviceName")?.ifBlank { null },
+                here = props?.optString("device") == device,
             )
         }.filter { BackupFormat.isBackup(it.name) }
     }

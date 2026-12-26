@@ -627,7 +627,7 @@ fun ColourSheet(
                 onSaveBackup)
             BackupRow(TickIcons.Restore, "Restore from a backup", "Pick a Purrdo backup file. You see what\u2019s in it before anything changes.", onRestore)
             if (hasSafetyCopy) {
-                BackupRow(TickIcons.Restore, "Go back to before the restore", "Puts back the tasks and photos you had before your last restore.", onUndoRestore)
+                BackupRow(TickIcons.Restore, "Go back to before the restore", "Puts back the tasks and photos you had before your last restore. Do it again to undo the one before that.", onUndoRestore)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -748,7 +748,7 @@ private fun DriveCard(
             Column(Modifier.weight(1f)) {
                 Text("Back up to Drive every week", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "When you open Purrdo and a week has passed. Keeps the last 5. Videos are saved as still pictures.",
+                    "When you open Purrdo and a week has passed. Keeps the last 5 from this ${Device.name}. Videos are saved as still pictures.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -758,7 +758,7 @@ private fun DriveCard(
         BackupRow(
             TickIcons.CloudUp, "Back up to Drive now",
             if (settings.driveLastAt > 0) "Last: " + backupWhen(settings.driveLastAt) + " \u00B7 " +
-                (if (settings.driveCount == 1) "1 copy" else "${settings.driveCount} copies") + " in Drive. Includes your videos."
+                (if (settings.driveCount == 1) "1 copy" else "${settings.driveCount} copies") + " from this ${Device.name}. Includes your videos."
             else "No Drive backup yet. Includes your videos.",
             onClick = { if (!busy) onBackupNow() },
         )
@@ -809,6 +809,13 @@ fun DrivePickSheet(files: List<com.thangkieu.tick.data.DriveFile>, loadingId: St
                             f.tasks?.let { if (it == 1) "1 task" else "$it tasks" },
                             f.lists?.let { if (it == 1) "1 list" else "$it lists" },
                         ).joinToString(" \u00B7 ")
+                        val from = when {
+                            f.here -> "This ${Device.name}"
+                            else -> f.device
+                        }
+                        if (from != null) {
+                            Text(from, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (counts.isNotEmpty()) {
                             Text(counts, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

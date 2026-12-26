@@ -28,6 +28,9 @@ actual val Context.filesFolder: File get() = filesDir
 actual val Context.cacheFolder: File get() = cacheDir
 actual val Context.localFolder: File get() = noBackupFilesDir
 
+actual fun Context.deviceLabel(): String =
+    Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.trim()?.ifBlank { null } ?: Build.MODEL
+
 actual object Device {
     actual val name = "phone"
     actual val isPhone = true

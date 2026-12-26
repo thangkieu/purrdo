@@ -259,7 +259,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     var hasSafetyCopy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         vm.weeklyBackupIfDue()
-        hasSafetyCopy = com.thangkieu.tick.data.BackupFiles.safetyFile(context).exists()
+        hasSafetyCopy = vm.hasSafetyCopy()
         if (vm.driveWeeklyIfDue()) note("Drive backup didn\u2019t go through")
     }
     fun toast(text: String) = toastNow(context, text)
@@ -703,7 +703,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             pendingRestore = null
                             scope.launch {
                                 val ok = vm.restore(data, fromSafety)
-                                hasSafetyCopy = com.thangkieu.tick.data.BackupFiles.safetyFile(context).exists()
+                                hasSafetyCopy = vm.hasSafetyCopy()
                                 note(if (ok) (if (fromSafety) "Your earlier tasks are back" else "Backup restored") else "Purrdo couldn't restore that backup. Nothing changed.")
                             }
                         },

@@ -7,11 +7,9 @@ import android.provider.DocumentsContract
 import java.io.File
 import java.io.OutputStream
 
-/** Reading and writing backup files: one you pick, the weekly folder, and the safety copy made before a restore. */
+/** Reading and writing backup files: one you pick, and the weekly folder. */
 actual object BackupFiles {
     private const val KEEP = 5
-
-    actual fun safetyFile(context: Context) = File(context.filesDir, "before-restore.json")
 
     actual fun pickedFile(context: Context) = File(context.cacheDir, "backup-to-restore")
 
