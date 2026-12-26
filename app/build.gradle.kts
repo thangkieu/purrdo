@@ -131,7 +131,6 @@ kotlin {
         val desktopTest by getting {
             // The same tests as the phone app, then its own.
             kotlin.srcDir("src/test/java")
-            kotlin.exclude("**/RemindersTest.kt")
             dependencies {
                 implementation(libs.junit)
             }
@@ -198,6 +197,8 @@ compose.desktop {
                 dockName = "Purrdo"
                 packageBuildVersion = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
                 iconFile.set(file("src/desktopMain/icon/purrdo.icns"))
+                // macOS slows down apps with no window on screen, and a reminder has to ring on time.
+                infoPlist { extraKeysRawXml = "<key>LSAppNapIsDisabled</key><true/>" }
             }
         }
     }

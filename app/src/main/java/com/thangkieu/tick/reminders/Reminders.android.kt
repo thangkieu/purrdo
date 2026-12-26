@@ -16,10 +16,6 @@ import com.thangkieu.tick.MainActivity
 import com.thangkieu.tick.R
 import com.thangkieu.tick.data.TaskEntity
 import com.thangkieu.tick.data.tickDatabase
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 actual object Reminders {
     const val CHANNEL_ID = "reminders"
@@ -27,23 +23,6 @@ actual object Reminders {
     const val ACTION_DONE = "com.thangkieu.tick.REMINDER_DONE"
     const val ACTION_SNOOZE = "com.thangkieu.tick.REMINDER_SNOOZE"
     const val EXTRA_TASK_ID = "task_id"
-    const val SNOOZE_MINUTES = 10L
-
-    /** Tasks with a date but no time remind at 9 AM. */
-    const val DEFAULT_MINUTE = 9 * 60
-
-    /** When the reminder for this task should fire, in epoch millis, or null if it has none. */
-    fun triggerAt(task: TaskEntity, zone: ZoneId = ZoneId.systemDefault()): Long? {
-        if (!task.remind || task.done) return null
-        val day = task.dueDate ?: return null
-        val minute = task.dueMinute ?: DEFAULT_MINUTE
-        return LocalDate.ofEpochDay(day)
-            .atTime(minute / 60, minute % 60)
-            .minusMinutes(task.remindOffset.toLong())
-            .atZone(zone)
-            .toInstant()
-            .toEpochMilli()
-    }
 
     fun createChannel(context: Context) {
         val channel = NotificationChannel(CHANNEL_ID, "Task reminders", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -62,7 +41,7 @@ actual object Reminders {
 
     actual fun schedule(context: Context, task: TaskEntity) {
         cancel(context, task.id)
-        val at = triggerAt(task) ?: return
+        val at = reminderAt(task) ?: return
         if (at <= System.currentTimeMillis()) return
         setAlarm(context, task.id, at)
     }
@@ -119,8 +98,8 @@ actual object Reminders {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(task.title)
-            .setContentText(dueText(task))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(listOf(dueText(task), task.notes).filter { it.isNotBlank() }.joinToString("\n")))
+            .setContentText(reminderText(task))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(listOf(reminderText(task), task.notes).filter { it.isNotBlank() }.joinToString("\n")))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
@@ -129,18 +108,5 @@ actual object Reminders {
             .addAction(0, "Snooze $SNOOZE_MINUTES min", action(ACTION_SNOOZE))
             .build()
         NotificationManagerCompat.from(context).notify(id.toInt(), notification)
-    }
-
-    private fun dueText(task: TaskEntity): String {
-        val day = task.dueDate ?: return "Reminder"
-        val date = LocalDate.ofEpochDay(day)
-        val today = LocalDate.now()
-        val dayText = when (date) {
-            today -> "Today"
-            today.plusDays(1) -> "Tomorrow"
-            else -> date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))
-        }
-        val m = task.dueMinute ?: return dayText
-        return "$dayText, " + java.time.LocalTime.of(m / 60, m % 60).format(DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault()))
     }
 }

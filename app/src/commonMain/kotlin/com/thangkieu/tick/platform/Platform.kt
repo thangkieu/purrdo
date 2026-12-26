@@ -34,9 +34,6 @@ expect object Device {
 
     /** Whether the app's colours can come from the wallpaper. */
     val hasWallpaperColours: Boolean
-
-    /** Whether reminders ring here. */
-    val canRemind: Boolean
 }
 
 expect fun AppContext.uses24Hours(): Boolean

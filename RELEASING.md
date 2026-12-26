@@ -34,7 +34,9 @@ It isn't signed with an Apple Developer ID, so macOS stops it the first time:
 2. Open Purrdo. macOS says it can't check it. Click Done.
 3. Go to System Settings > Privacy & Security, scroll down and click Open Anyway next to Purrdo.
 
-A new version may ask for this again. Talking, video covers and reminders that ring aren't on the Mac yet.
+A new version may ask for this again. Talking and video covers aren't on the Mac yet.
+
+Closing the window keeps Purrdo in the menu bar, so reminders still ring. They don't ring after you quit it (Cmd+Q).
 
 For Google Drive sync it needs its own client, once:
 

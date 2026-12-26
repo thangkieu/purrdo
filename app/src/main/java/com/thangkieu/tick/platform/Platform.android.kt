@@ -34,7 +34,6 @@ actual object Device {
     actual val canPlayVideo = true
     actual val canShake = true
     actual val hasWallpaperColours: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    actual val canRemind = true
 }
 
 actual fun Context.uses24Hours(): Boolean = DateFormat.is24HourFormat(this)

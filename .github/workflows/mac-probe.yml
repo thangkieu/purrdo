@@ -1,0 +1,51 @@
+# Temporary: finds out how reminders behave on a real Mac. Removed before merging.
+name: Mac probe
+on:
+  push:
+    branches: [claude/project-thread-ngwthg]
+    paths: [.github/workflows/mac-probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew -q createDistributable
+      - name: Probe
+        run: |
+          mkdir out
+          sudo cp -R app/build/compose/binaries/main/app/Purrdo.app /Applications/
+          plutil -p /Applications/Purrdo.app/Contents/Info.plist | grep -i nap
+          db="$HOME/Library/Application Support/Purrdo/tick.db"
+          alive() { pgrep -x Purrdo >/dev/null && echo "$1: running" || echo "$1: NOT running"; }
+          open -a Purrdo; sleep 20; alive "first start"
+          pkill -x Purrdo; sleep 3
+          python3 -I .github/mac-probe-seed.py "$db" 2 "Rings with the window closed"
+          open -a Purrdo; sleep 15
+          osascript -e 'tell application "Purrdo" to activate' || true
+          osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "no keystroke access"
+          sleep 4; alive "after closing the window"; screencapture -x out/1-closed.png
+          for i in $(seq 1 110); do sleep 1; [ $((i % 20)) = 0 ] && screencapture -x out/2-ring-$i.png; done
+          alive "after ringing"
+          open -a Purrdo; sleep 4; screencapture -x out/3-reopened.png
+          osascript -e 'tell application "System Events" to keystroke "q" using command down' || true
+          sleep 4; alive "after Cmd+Q"; pkill -x Purrdo || true
+          python3 -I .github/mac-probe-seed.py "$db" 3 "Rings after quitting"
+          at=$(date -v+2M +%M); hour=$(date -v+2M +%H)
+          plist="$HOME/Library/LaunchAgents/com.thangkieu.tick.reminders.plist"
+          mkdir -p "$(dirname "$plist")"
+          printf '%s' "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\"><plist version=\"1.0\"><dict><key>Label</key><string>com.thangkieu.tick.reminders</string><key>ProgramArguments</key><array><string>/usr/bin/open</string><string>-g</string><string>/Applications/Purrdo.app</string></array><key>StartCalendarInterval</key><array><dict><key>Hour</key><integer>$((10#$hour))</integer><key>Minute</key><integer>$((10#$at))</integer></dict></array></dict></plist>" > "$plist"
+          plutil -lint "$plist"
+          launchctl bootstrap gui/$(id -u) "$plist"; echo "loaded: $?"
+          alive "before the time"
+          for i in $(seq 1 190); do sleep 1; [ $((i % 30)) = 0 ] && { alive "t+$i"; screencapture -x out/4-launchd-$i.png; }; done
+          log show --last 12m --style compact --predicate 'process == "usernoted" OR process == "NotificationCenter"' 2>/dev/null | grep -i "tick" | tail -40 > out/notifications.log || true
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac-probe, path: out }

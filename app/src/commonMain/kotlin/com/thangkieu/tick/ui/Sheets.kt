@@ -635,9 +635,9 @@ fun ColourSheet(
                 }
                 Switch(checked = settings.confirmDelete, onCheckedChange = onConfirmDelete)
             }
-            if (!Device.canRemind) {
+            if (!Device.isPhone) {
                 Text(
-                    "Reminders don't ring on the ${Device.name} yet. With sync on, the ones you set here ring on your phone.",
+                    "Reminders ring while Purrdo is open or in the menu bar. They don't ring after you quit it.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

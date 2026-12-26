@@ -62,7 +62,6 @@ actual object Device {
     actual val canPlayVideo = false
     actual val canShake = false
     actual val hasWallpaperColours = false
-    actual val canRemind = false
 }
 
 actual fun AppContext.uses24Hours(): Boolean =
