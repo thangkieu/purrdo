@@ -76,6 +76,10 @@ object CoverVideo {
     // Outside Android's own backup: it holds 25 MB per app, and a few videos would push your tasks out of it.
     fun file(context: Context, id: String) = File(File(context.noBackupFilesDir, "videos"), "$id.mp4")
 
+    /** Every video file there is, by id. */
+    fun all(context: Context): List<Pair<String, File>> =
+        File(context.noBackupFilesDir, "videos").listFiles().orEmpty().map { it.nameWithoutExtension to it }
+
     fun pendingFile(context: Context) = File(context.noBackupFilesDir, "backdrop_new.mp4")
 
     fun isVideo(context: Context, uri: Uri): Boolean = context.contentResolver.getType(uri)?.startsWith("video/") == true

@@ -25,6 +25,8 @@ import com.thangkieu.tick.data.Advanced
 import com.thangkieu.tick.data.BackupData
 import com.thangkieu.tick.data.BackupFiles
 import com.thangkieu.tick.data.BackupFormat
+import com.thangkieu.tick.data.BackupPack
+import com.thangkieu.tick.data.RemovedPhoto
 import com.thangkieu.tick.data.DriveAuth
 import com.thangkieu.tick.data.DriveBackup
 import com.thangkieu.tick.data.DriveFile
@@ -139,15 +141,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showNextPhoto() = viewModelScope.launch { repo.settingsStore.showNextPhoto(System.currentTimeMillis()) }
 
-    fun addPhotos(added: List<PhotoRef>) = viewModelScope.launch { repo.settingsStore.addPhotos(added, System.currentTimeMillis()) }
+    fun addPhotos(added: List<PhotoRef>) = viewModelScope.launch {
+        // Its place may be taken now.
+        forgetRemovedPhoto()
+        repo.settingsStore.addPhotos(added, System.currentTimeMillis())
+    }
 
     fun placePhoto(ref: PhotoRef) = viewModelScope.launch { repo.settingsStore.placePhoto(ref) }
 
     fun showPhoto(id: String) = viewModelScope.launch { repo.settingsStore.showPhoto(id, System.currentTimeMillis()) }
 
+    fun setPhotoOrder(ids: List<String>) = viewModelScope.launch { repo.settingsStore.setPhotoOrder(ids) }
+
+    private val _removedPhoto = MutableStateFlow<RemovedPhoto?>(null)
+    /** The photo you just removed, for as long as Undo can bring it back. */
+    val removedPhoto: StateFlow<RemovedPhoto?> = _removedPhoto.asStateFlow()
+
     fun removePhoto(id: String) = viewModelScope.launch {
-        repo.settingsStore.removePhoto(id)
-        withContext(Dispatchers.IO) { BackdropPhoto.delete(app, id) }
+        val removed = repo.settingsStore.removePhoto(id) ?: return@launch
+        forgetRemovedPhoto()
+        _removedPhoto.value = removed
+    }
+
+    fun undoRemovePhoto() = viewModelScope.launch {
+        val removed = _removedPhoto.value ?: return@launch
+        _removedPhoto.value = null
+        repo.settingsStore.putBackPhoto(removed, System.currentTimeMillis())
+    }
+
+    /** The time for Undo is over: deletes the removed photo's files. */
+    fun forgetRemovedPhoto() {
+        val id = _removedPhoto.value?.ref?.id ?: return
+        _removedPhoto.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            // Going back to before a restore may still need it.
+            if (id !in safetyPhotos()) BackdropPhoto.delete(app, id)
+        }
+    }
+
+    private val coverFiles = BackupPack.CoverFiles({ BackdropPhoto.file(app, it) }, { CoverVideo.file(app, it) })
+
+    private fun safetyPhotos(): Set<String> = runCatching {
+        BackupFormat.fromJson(BackupFiles.safetyFile(app).readText())?.covers?.list?.map { it.id }?.toSet()
+    }.getOrNull().orEmpty()
+
+    /**
+     * Puts the list of photos and their files in step. A phone set up from Android's own backup knows about photos it
+     * doesn't have, and a file can be left over when Purrdo was closed before Undo ran out.
+     */
+    private suspend fun tidyPhotos() {
+        val files = BackdropPhoto.all(app) + CoverVideo.all(app)
+        val (here, missing) = repo.settingsStore.current().photos.map { it.id }.partition { coverFiles.photo(it).exists() }
+        missing.forEach { repo.settingsStore.removePhoto(it) }
+        val keep = here + safetyPhotos()
+        // New files are left alone: a photo being added has its file before it is on the list.
+        val old = System.currentTimeMillis() - 60 * 60 * 1000
+        files.filter { (id, f) -> id !in keep && f.lastModified() < old }.forEach { (_, f) -> f.delete() }
+    }
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { tidyPhotos() } }
     }
 
     private var leftAt: Long? = null
@@ -173,16 +226,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Writes a backup into the file you made with Android's Save screen. */
     suspend fun saveBackupTo(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        val data = repo.backupData()
-        val ok = BackupFiles.write(app, uri, BackupFormat.toJson(data))
+        val data = repo.backupData(coverFiles)
+        val ok = BackupFiles.write(app, uri) { BackupPack.write(it, data, coverFiles, videos = true) }
         if (ok) repo.settingsStore.setLastBackup(data.savedAt)
         ok
     }
 
     /** Reads a backup file you picked, without changing anything yet. */
     suspend fun readBackup(uri: Uri): BackupData? = withContext(Dispatchers.IO) {
-        BackupFiles.read(app, uri)?.let { BackupFormat.fromJson(it) }
+        BackupFiles.fetch(app, uri)?.let { BackupPack.read(it, coverFiles) }.also { if (it == null) dropPickedBackup() }
     }
+
+    /** Lets go of the copy of a backup you were looking at. */
+    fun dropPickedBackup() { BackupFiles.pickedFile(app).delete() }
 
     /** The copy saved just before the last restore, if there is one. */
     suspend fun readSafetyCopy(): BackupData? = withContext(Dispatchers.IO) {
@@ -193,15 +249,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Saves your current tasks as a safety copy, then replaces them with the backup's. */
     suspend fun restore(data: BackupData, fromSafetyCopy: Boolean): Boolean = withContext(Dispatchers.IO) {
         runCatching {
+            // The photos come first: if they don't fit on the phone, nothing has changed yet.
+            val ready = data.copy(covers = BackupPack.unpack(data, coverFiles, System.currentTimeMillis()))
             if (fromSafetyCopy) {
-                repo.replaceWith(data)
+                repo.replaceWith(ready)
                 BackupFiles.safetyFile(app).delete()
             } else {
-                BackupFiles.safetyFile(app).writeText(BackupFormat.toJson(repo.backupData()))
-                repo.replaceWith(data)
+                // Only the list of photos: their files stay where they are for as long as this copy names them.
+                BackupFiles.safetyFile(app).writeText(BackupFormat.toJson(repo.backupData(coverFiles)))
+                repo.replaceWith(ready)
             }
             true
-        }.getOrDefault(false)
+        }.getOrDefault(false).also { dropPickedBackup() }
     }
 
     /** Turns the weekly backup on with a folder you picked, and saves the first one now. */
@@ -228,8 +287,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun backupToFolder(folder: Uri): Boolean {
-        val data = repo.backupData()
-        val ok = BackupFiles.writeToFolder(app, folder, BackupFormat.fileName(data.savedAt), BackupFormat.toJson(data))
+        val data = repo.backupData(coverFiles)
+        val ok = BackupFiles.writeToFolder(app, folder, BackupFormat.fileName(data.savedAt)) { BackupPack.write(it, data, coverFiles, videos = false) }
         if (ok) repo.settingsStore.setLastBackup(data.savedAt)
         return ok
     }
@@ -257,7 +316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Turns sync on. It saves a backup first, so there's a way back if two phones' tasks shouldn't have been joined. */
     suspend fun driveSyncOn(token: String): String? = withContext(Dispatchers.IO) {
-        driveBackupNow(token)?.let { return@withContext it }
+        driveBackupNow(token, videos = false)?.let { return@withContext it }
         repo.settingsStore.setDriveSync(true)
         SyncWorker.keepGoing(app)
         driveSyncNow(token)
@@ -287,12 +346,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Saves a backup to Drive now. Null when it went through, otherwise what to tell you. */
-    suspend fun driveBackupNow(token: String): String? = withContext(Dispatchers.IO) {
-        runCatching {
-            val data = repo.backupData()
-            val count = DriveBackup.upload(token, data)
-            repo.settingsStore.setDriveSaved(data.savedAt, count)
-        }.exceptionOrNull()?.let { DriveBackup.problem(it) }
+    suspend fun driveBackupNow(token: String, videos: Boolean): String? = withContext(Dispatchers.IO) {
+        val file = java.io.File.createTempFile("backup", ".zip", app.cacheDir)
+        try {
+            val data = repo.backupData(coverFiles)
+            runCatching { BackupPack.write(file.outputStream(), data, coverFiles, videos) }
+                .onFailure { return@withContext "Purrdo couldn't make the backup. Check that your phone has some free space." }
+            runCatching {
+                val count = DriveBackup.upload(token, data, file)
+                repo.settingsStore.setDriveSaved(data.savedAt, count)
+            }.exceptionOrNull()?.let { DriveBackup.problem(it) }
+        } finally {
+            file.delete()
+        }
     }
 
     /** The backups in your Drive folder, newest first, or the problem. */
@@ -301,7 +367,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun driveRead(token: String, id: String): BackupData? = withContext(Dispatchers.IO) {
-        runCatching { DriveBackup.read(token, id) }.getOrNull()
+        val file = BackupFiles.pickedFile(app)
+        runCatching {
+            DriveBackup.download(token, id, file)
+            BackupPack.read(file, coverFiles)
+        }.getOrNull().also { if (it == null) dropPickedBackup() }
     }
 
     fun setDriveWeekly(on: Boolean) = viewModelScope.launch { repo.settingsStore.setDriveWeekly(on) }
@@ -324,7 +394,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!s.driveConnected || !s.driveWeekly) return@withContext false
         if (System.currentTimeMillis() - s.driveLastAt < WEEK_MS) return@withContext false
         val ok = when (val a = DriveBackup.authorize(app)) {
-            is DriveAuth.Token -> driveBackupNow(a.token) == null
+            is DriveAuth.Token -> driveBackupNow(a.token, videos = false) == null
             else -> false
         }
         if (ok) false else repo.settingsStore.addDriveFail() == 2

@@ -3,6 +3,7 @@ package com.thangkieu.tick
 import com.thangkieu.tick.data.PhotoChange
 import com.thangkieu.tick.data.PhotoRef
 import com.thangkieu.tick.data.Photos
+import com.thangkieu.tick.data.RemovedPhoto
 import com.thangkieu.tick.ui.dragPhoto
 import com.thangkieu.tick.ui.framePhoto
 import com.thangkieu.tick.ui.seedFromPixels
@@ -31,6 +32,19 @@ class PhotosTest {
         assertEquals("a", Photos.next(list, "c")?.id)
         assertEquals("a", Photos.next(list, "gone")?.id)
         assertNull(Photos.next(emptyList(), "a"))
+    }
+
+    @Test fun aNewOrderKeepsEveryPhoto() {
+        assertEquals(listOf("c", "a", "b"), Photos.reorder(list, listOf("c", "a", "b")).map { it.id })
+        // One added meanwhile isn't in the order you dragged, and goes last.
+        assertEquals(listOf("c", "b", "a"), Photos.reorder(list, listOf("c", "b", "gone")).map { it.id })
+    }
+
+    @Test fun undoPutsAPhotoBackWhereItWas() {
+        val removed = RemovedPhoto(list[1], 1, shown = true)
+        assertEquals(list, Photos.putBack(listOf(list[0], list[2]), removed))
+        assertEquals(listOf(list[1]), Photos.putBack(emptyList(), removed))
+        assertEquals(list, Photos.putBack(list, removed))
     }
 
     @Test fun changesWhenDue() {

@@ -62,8 +62,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -207,6 +211,10 @@ fun PhotoHeader(
     modifier: Modifier = Modifier,
     /** Shows a back button on the left when there is somewhere to go back to. */
     onBack: (() -> Unit)? = null,
+    /** What touching the photo does, for TalkBack. The touches themselves are caught by the list, so a drag still scrolls. */
+    onPhotoTap: (() -> Unit)? = null,
+    onPhotoHold: () -> Unit = {},
+    onNextPhoto: (() -> Unit)? = null,
     buttons: @Composable RowScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -227,6 +235,14 @@ fun PhotoHeader(
             // The list runs on behind the slim bar; a tap on the bar must not reach a task there.
             .then(if (folded) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier),
     ) {
+        if (!folded) Box(
+            Modifier.fillMaxSize().semantics {
+                contentDescription = "Cover"
+                if (onPhotoTap != null) onClick(if (onPhotoTap === onNextPhoto) "Next cover" else "Your photos") { onPhotoTap(); true }
+                onLongClick("Your photos") { onPhotoHold(); true }
+                if (onNextPhoto != null) customActions = listOf(CustomAccessibilityAction("Next cover") { onNextPhoto(); true })
+            },
+        )
         AnimatedVisibility(
             visible = onBack != null,
             enter = fadeIn(tween(360)),

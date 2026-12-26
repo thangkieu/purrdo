@@ -9,6 +9,9 @@ import java.time.ZoneId
  */
 data class PhotoRef(val id: String, val zoom: Float = 1f, val x: Float = 0.5f, val y: Float = 0.4f)
 
+/** A photo you just removed, where it was, and whether it was the one showing, so Undo can put it back. */
+data class RemovedPhoto(val ref: PhotoRef, val index: Int, val shown: Boolean)
+
 /** When the header moves on to your next photo. Only matters with two or more photos. */
 enum class PhotoChange(val label: String) {
     Off("Off"),
@@ -56,6 +59,15 @@ object Photos {
         if (list.isEmpty()) return null
         return list[(list.indexOfFirst { it.id == currentId } + 1) % list.size]
     }
+
+    /** The photos in the order of [ids]. Any that [ids] doesn't name go last. */
+    fun reorder(list: List<PhotoRef>, ids: List<String>): List<PhotoRef> =
+        list.sortedBy { ref -> ids.indexOf(ref.id).let { if (it < 0) Int.MAX_VALUE else it } }
+
+    /** Puts a removed photo back where it was. */
+    fun putBack(list: List<PhotoRef>, removed: RemovedPhoto): List<PhotoRef> =
+        if (list.any { it.id == removed.ref.id }) list
+        else list.toMutableList().apply { add(removed.index.coerceIn(0, size), removed.ref) }
 
     /** Whether it's time for the next photo. [opened] is true when you have just opened Purrdo. */
     fun isDue(mode: PhotoChange, changedAt: Long, now: Long, opened: Boolean, zone: ZoneId = ZoneId.systemDefault()): Boolean = when (mode) {
