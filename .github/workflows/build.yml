@@ -136,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-latest
+          - runner: macos-15
             file: purrdo-mac.dmg
           - runner: macos-15-intel
             file: purrdo-mac-intel.dmg

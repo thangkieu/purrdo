@@ -50,3 +50,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac-probe, path: out }
+      - name: Screenshots
+        run: |
+          cat out/notifications.log | cut -c1-300 | tail -20
+          for f in 1-closed 2-ring-60 2-ring-80 2-ring-100 3-reopened 4-launchd-90 4-launchd-120 4-launchd-150; do
+            sips -s format jpeg -s formatOptions 50 -Z 1000 out/$f.png --out /tmp/$f.jpg >/dev/null
+            echo "IMG $f $(base64 -i /tmp/$f.jpg | tr -d '\n')"
+          done
