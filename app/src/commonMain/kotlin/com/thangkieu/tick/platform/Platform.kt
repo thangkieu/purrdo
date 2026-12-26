@@ -1,5 +1,6 @@
 package com.thangkieu.tick.platform
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.ui.unit.DpSize
@@ -50,6 +51,10 @@ expect fun toastNow(context: AppContext, text: String)
 /** The size of the screen, or of the window on a computer. */
 @Composable
 expect fun screenSize(): DpSize
+
+/** The strip along the top that the system draws on: the status bar on a phone, the window's three buttons on a Mac. */
+@get:Composable
+expect val topStrip: WindowInsets
 
 /** Runs [onBack] when you go back: the back gesture on a phone, Escape on a computer. The newest one that is on wins. */
 @Composable

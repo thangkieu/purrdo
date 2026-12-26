@@ -1,6 +1,7 @@
 package com.thangkieu.tick.ui
 
 import com.thangkieu.tick.platform.Hanken
+import com.thangkieu.tick.platform.trueWeight
 import com.thangkieu.tick.platform.wallpaperColorScheme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -89,21 +90,21 @@ fun tickColorScheme(seedArgb: Int, dark: Boolean, glow: Boolean = false): ColorS
 }
 
 private fun Typography.inHanken() = copy(
-    displayLarge = displayLarge.copy(fontFamily = Hanken),
-    displayMedium = displayMedium.copy(fontFamily = Hanken),
-    displaySmall = displaySmall.copy(fontFamily = Hanken),
-    headlineLarge = headlineLarge.copy(fontFamily = Hanken),
-    headlineMedium = headlineMedium.copy(fontFamily = Hanken),
-    headlineSmall = headlineSmall.copy(fontFamily = Hanken),
-    titleLarge = titleLarge.copy(fontFamily = Hanken),
-    titleMedium = titleMedium.copy(fontFamily = Hanken),
-    titleSmall = titleSmall.copy(fontFamily = Hanken),
-    bodyLarge = bodyLarge.copy(fontFamily = Hanken),
-    bodyMedium = bodyMedium.copy(fontFamily = Hanken),
-    bodySmall = bodySmall.copy(fontFamily = Hanken),
-    labelLarge = labelLarge.copy(fontFamily = Hanken),
-    labelMedium = labelMedium.copy(fontFamily = Hanken),
-    labelSmall = labelSmall.copy(fontFamily = Hanken),
+    displayLarge = displayLarge.copy(fontFamily = Hanken).trueWeight(),
+    displayMedium = displayMedium.copy(fontFamily = Hanken).trueWeight(),
+    displaySmall = displaySmall.copy(fontFamily = Hanken).trueWeight(),
+    headlineLarge = headlineLarge.copy(fontFamily = Hanken).trueWeight(),
+    headlineMedium = headlineMedium.copy(fontFamily = Hanken).trueWeight(),
+    headlineSmall = headlineSmall.copy(fontFamily = Hanken).trueWeight(),
+    titleLarge = titleLarge.copy(fontFamily = Hanken).trueWeight(),
+    titleMedium = titleMedium.copy(fontFamily = Hanken).trueWeight(),
+    titleSmall = titleSmall.copy(fontFamily = Hanken).trueWeight(),
+    bodyLarge = bodyLarge.copy(fontFamily = Hanken).trueWeight(),
+    bodyMedium = bodyMedium.copy(fontFamily = Hanken).trueWeight(),
+    bodySmall = bodySmall.copy(fontFamily = Hanken).trueWeight(),
+    labelLarge = labelLarge.copy(fontFamily = Hanken).trueWeight(),
+    labelMedium = labelMedium.copy(fontFamily = Hanken).trueWeight(),
+    labelSmall = labelSmall.copy(fontFamily = Hanken).trueWeight(),
 )
 
 private val TickTypography = Typography().let { t ->

@@ -4,11 +4,15 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import java.io.File
 
 /** Purrdo's own typeface. */
 expect val Hanken: FontFamily
+
+/** The same style with letters as thick as the typeface draws them. A Mac thickens them unless told not to. */
+expect fun TextStyle.trueWeight(): TextStyle
 
 /** The app's colours taken from the wallpaper, or null where that isn't possible. */
 @Composable

@@ -12,6 +12,13 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.FontHinting
+import androidx.compose.ui.text.FontRasterizationSettings
+import androidx.compose.ui.text.FontSmoothing
+import androidx.compose.ui.text.PlatformParagraphStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.platform.Font
@@ -35,6 +42,17 @@ actual val Hanken = FontFamily(
     Font("font/hanken_grotesk_semibold.ttf", FontWeight.SemiBold),
     Font("font/hanken_grotesk_bold.ttf", FontWeight.Bold),
 )
+
+// With any hinting on, macOS draws every letter about one weight heavier.
+@OptIn(ExperimentalTextApi::class)
+private val asDrawn = PlatformTextStyle(
+    spanStyle = null,
+    paragraphStyle = PlatformParagraphStyle(
+        FontRasterizationSettings(FontSmoothing.AntiAlias, FontHinting.None, subpixelPositioning = true, autoHintingForced = false),
+    ),
+)
+
+actual fun TextStyle.trueWeight(): TextStyle = copy(platformStyle = asDrawn)
 
 @Composable
 actual fun wallpaperColorScheme(dark: Boolean): ColorScheme? = null
