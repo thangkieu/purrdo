@@ -3,7 +3,7 @@ package com.thangkieu.tick.reminders
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.thangkieu.tick.data.TickDatabase
+import com.thangkieu.tick.data.tickDatabase
 import com.thangkieu.tick.data.TickRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +19,7 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     Reminders.ACTION_FIRE -> {
-                        val task = TickDatabase.get(context).dao().task(id)
+                        val task = tickDatabase(context).dao().task(id)
                         if (task != null && !task.done) Reminders.show(context, task)
                     }
                     Reminders.ACTION_DONE -> TickRepository.get(context).setDone(id, true)

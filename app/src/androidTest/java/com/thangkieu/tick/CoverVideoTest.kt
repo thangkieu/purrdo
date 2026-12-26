@@ -37,10 +37,10 @@ class CoverVideoTest {
     private val id = "video-test"
 
     /** One of the test videos, copied to where Purrdo can read it. */
-    private fun sample(name: String): Uri {
+    private fun sample(name: String): String {
         val f = File(ctx.cacheDir, name)
         tools.context.assets.open(name).use { from -> f.outputStream().use { from.copyTo(it) } }
-        return Uri.fromFile(f)
+        return Uri.fromFile(f).toString()
     }
 
     private fun fact(file: File, key: Int): String? {
@@ -89,7 +89,7 @@ class CoverVideoTest {
     @Test
     fun aFileThatIsNotAVideoIsRefused() = runBlocking {
         val f = File(ctx.cacheDir, "broken.mp4").apply { writeText("not a video") }
-        assertEquals(CoverVideo.Taken.Failed, CoverVideo.importPending(ctx, Uri.fromFile(f)) {})
+        assertEquals(CoverVideo.Taken.Failed, CoverVideo.importPending(ctx, Uri.fromFile(f).toString()) {})
         assertFalse(CoverVideo.pendingFile(ctx).exists())
         assertFalse(BackdropPhoto.pendingFile(ctx).exists())
     }

@@ -18,6 +18,12 @@ playServicesAuth = "22.0.0"
 work = "2.10.0"
 orgJson = "20240303"
 media3 = "1.8.0"
+# The Mac app's own copy of Compose. The phone app keeps Google's, from composeBom.
+composeDesktop = "1.9.3"
+composeDesktopMaterial3 = "1.9.0"
+composeDesktopIcons = "1.7.3"
+lifecycleDesktop = "2.9.6"
+sqlite = "2.5.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -48,11 +54,19 @@ androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "a
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "datastore" }
+kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+desktop-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "composeDesktopMaterial3" }
+desktop-material-icons-core = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "composeDesktopIcons" }
+desktop-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycleDesktop" }
+desktop-lifecycle-viewmodel = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycleDesktop" }
 # The real org.json, because the one in Android's test stubs only throws.
 org-json = { module = "org.json:json", version.ref = "orgJson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+compose-desktop = { id = "org.jetbrains.compose", version.ref = "composeDesktop" }

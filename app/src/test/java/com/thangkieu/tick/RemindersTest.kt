@@ -1,7 +1,7 @@
 package com.thangkieu.tick
 
 import com.thangkieu.tick.data.TaskEntity
-import com.thangkieu.tick.reminders.Reminders
+import com.thangkieu.tick.reminders.reminderAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -16,24 +16,24 @@ class RemindersTest {
 
     @Test
     fun noReminderWhenOff() {
-        assertNull(Reminders.triggerAt(TaskEntity(title = "x", dueDate = day.toEpochDay(), remind = false), zone))
+        assertNull(reminderAt(TaskEntity(title = "x", dueDate = day.toEpochDay(), remind = false), zone))
     }
 
     @Test
     fun dateWithoutTimeRemindsAtNine() {
         val t = TaskEntity(title = "x", dueDate = day.toEpochDay(), remind = true)
-        assertEquals(millis(9, 0), Reminders.triggerAt(t, zone))
+        assertEquals(millis(9, 0), reminderAt(t, zone))
     }
 
     @Test
     fun offsetComesBeforeTheTime() {
         val t = TaskEntity(title = "x", dueDate = day.toEpochDay(), dueMinute = 15 * 60, remind = true, remindOffset = 10)
-        assertEquals(millis(14, 50), Reminders.triggerAt(t, zone))
+        assertEquals(millis(14, 50), reminderAt(t, zone))
     }
 
     @Test
     fun doneTasksDontRemind() {
         val t = TaskEntity(title = "x", dueDate = day.toEpochDay(), remind = true, done = true)
-        assertNull(Reminders.triggerAt(t, zone))
+        assertNull(reminderAt(t, zone))
     }
 }

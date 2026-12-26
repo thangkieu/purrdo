@@ -55,7 +55,7 @@ class PhotoBackupTest {
         store.addPhotos(listOf(a, b), 1)
         store.showPhoto(b.id, 1)
         store.setPhotoTap(PhotoTap.Photos)
-        assertTrue(vm.saveBackupTo(Uri.fromFile(backup)))
+        assertTrue(vm.saveBackupTo(Uri.fromFile(backup).toString()))
 
         // As on a new phone, but with another photo of its own.
         listOf(a, b).forEach { store.removePhoto(it.id); BackdropPhoto.delete(ctx, it.id) }
@@ -63,7 +63,7 @@ class PhotoBackupTest {
         store.addPhotos(listOf(PhotoRef("backup-c")), 1)
         store.setPhotoTap(PhotoTap.Nothing)
 
-        assertTrue(vm.restore(vm.readBackup(Uri.fromFile(backup))!!, fromSafetyCopy = false))
+        assertTrue(vm.restore(vm.readBackup(Uri.fromFile(backup).toString())!!, fromSafetyCopy = false))
         store.current().let {
             assertEquals(listOf(a, b), it.photos)
             assertEquals(b, it.photo)

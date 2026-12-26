@@ -20,6 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.thangkieu.tick.reminders.Reminders
 import com.thangkieu.tick.ui.Launch
 import com.thangkieu.tick.ui.MainViewModel
@@ -31,7 +33,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_TASK = "com.thangkieu.tick.OPEN_TASK"
     }
 
-    private val vm: MainViewModel by viewModels()
+    private val vm: MainViewModel by viewModels { viewModelFactory { initializer { MainViewModel(application) } } }
     private var launch by mutableStateOf<Launch?>(null)
 
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
