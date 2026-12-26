@@ -18,22 +18,23 @@ jobs:
       - run: ./gradlew -q createDistributable
       - name: Probe
         run: |
+          set +e
           mkdir out
           sudo cp -R app/build/compose/binaries/main/app/Purrdo.app /Applications/
           plutil -p /Applications/Purrdo.app/Contents/Info.plist | grep -i nap
           db="$HOME/Library/Application Support/Purrdo/tick.db"
           alive() { pgrep -x Purrdo >/dev/null && echo "$1: running" || echo "$1: NOT running"; }
-          open -a Purrdo; sleep 20; alive "first start"
+          open /Applications/Purrdo.app; sleep 20; alive "first start"
           pkill -x Purrdo; sleep 3
           python3 -I .github/mac-probe-seed.py "$db" 2 "Rings with the window closed"
-          open -a Purrdo; sleep 15
-          osascript -e 'tell application "Purrdo" to activate' || true
-          osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "no keystroke access"
+          open /Applications/Purrdo.app; sleep 15
+          perl -e 'alarm 15; exec @ARGV' osascript -e 'tell application "Purrdo" to activate' || true
+          perl -e 'alarm 15; exec @ARGV' osascript -e 'tell application "System Events" to keystroke "w" using command down' || echo "no keystroke access"
           sleep 4; alive "after closing the window"; screencapture -x out/1-closed.png
           for i in $(seq 1 110); do sleep 1; [ $((i % 20)) = 0 ] && screencapture -x out/2-ring-$i.png; done
           alive "after ringing"
-          open -a Purrdo; sleep 4; screencapture -x out/3-reopened.png
-          osascript -e 'tell application "System Events" to keystroke "q" using command down' || true
+          open /Applications/Purrdo.app; sleep 4; screencapture -x out/3-reopened.png
+          perl -e 'alarm 15; exec @ARGV' osascript -e 'tell application "System Events" to keystroke "q" using command down' || true
           sleep 4; alive "after Cmd+Q"; pkill -x Purrdo || true
           python3 -I .github/mac-probe-seed.py "$db" 3 "Rings after quitting"
           at=$(date -v+2M +%M); hour=$(date -v+2M +%H)
