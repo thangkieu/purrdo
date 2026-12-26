@@ -108,7 +108,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.thangkieu.tick.data.AppColor
 import com.thangkieu.tick.data.AppSettings
-import com.thangkieu.tick.data.PhotoTap
 import com.thangkieu.tick.data.ThemeMode
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -405,13 +404,10 @@ fun ColourSheet(
     photo: ImageBitmap? = null,
     onBackdrop: (Backdrop) -> Unit = {},
     onDim: (Float) -> Unit = {},
-    onBlur: (Float) -> Unit = {},
     onFalling: (FallingEffect) -> Unit = {},
     onPileUp: (Boolean) -> Unit = {},
     onPickPhoto: () -> Unit = {},
-    onAdjustPhoto: () -> Unit = {},
     onPhotos: () -> Unit = {},
-    onPhotoTap: (PhotoTap) -> Unit = {},
     onMatchPhoto: (Boolean) -> Unit = {},
     onSaveBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
@@ -462,15 +458,11 @@ fun ColourSheet(
                     }
                 }
             }
-            if (photoOn) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Match my photo", style = MaterialTheme.typography.titleMedium)
-                        Text("Takes the app's colour from the photo at the top", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = matchingPhoto, onCheckedChange = onMatchPhoto)
-                }
-            }
+            if (matchingPhoto) Text(
+                "The colour comes from your photo now. Pick one here to use it instead.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (canMatch) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -500,7 +492,7 @@ fun ColourSheet(
                     "Photo",
                     photoOn,
                     Modifier.weight(1f),
-                    onClick = { when { settings.photos.isEmpty() -> onPickPhoto(); photoOn -> onAdjustPhoto(); else -> onBackdrop(Backdrop.Photo) } },
+                    onClick = { when { settings.photos.isEmpty() -> onPickPhoto(); photoOn -> onPhotos(); else -> onBackdrop(Backdrop.Photo) } },
                 ) {
                     if (photo != null) {
                         Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -509,47 +501,19 @@ fun ColourSheet(
                     }
                 }
             }
+            BackupRow(
+                TickIcons.Picture, "Your photos",
+                "Order, tapping, changing by itself, dim, blur and colour. Holding the picture at the top opens it too.",
+                onPhotos,
+            )
+            // Your photos have their own dim, in Your photos.
             AnimatedVisibility(
-                visible = photoOn,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onAdjustPhoto) { Text("Move or zoom") }
-                        TextButton(onClick = onPhotos) { Text(if (settings.photos.size > 1) "Your ${settings.photos.size} photos" else "Add more photos") }
-                    }
-                    Text("Tapping the photo", style = MaterialTheme.typography.titleMedium)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        PhotoTap.entries.forEachIndexed { i, tap ->
-                            SegmentedButton(
-                                selected = settings.photoTap == tap,
-                                onClick = { onPhotoTap(tap) },
-                                shape = SegmentedButtonDefaults.itemShape(index = i, count = PhotoTap.entries.size),
-                                icon = {},
-                            ) { Text(tap.label, maxLines = 1, softWrap = false) }
-                        }
-                    }
-                    if (settings.photoTap == PhotoTap.Next && settings.photos.size < 2) Text(
-                        "With only one photo, a tap opens Your photos so you can add more.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            AnimatedVisibility(
-                visible = settings.backdrop != Backdrop.None,
+                visible = settings.backdrop in Backdrop.builtIn,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 var dim by remember(settings.dim) { mutableFloatStateOf(settings.dim) }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DimControl(dim, onChange = { dim = it }, onDone = { onDim(dim) })
-                    if (canBlur && settings.backdrop == Backdrop.Photo) {
-                        var blur by remember(settings.blur) { mutableFloatStateOf(settings.blur) }
-                        BlurControl(blur, onChange = { blur = it }, onDone = { onBlur(blur) })
-                    }
-                }
+                DimControl(dim, onChange = { dim = it }, onDone = { onDim(dim) })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Falling effect")
@@ -642,17 +606,17 @@ fun ColourSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             BackupRow(TickIcons.Save, "Save a backup now",
-                "One file with all your tasks, lists and settings. Opens Android\u2019s Save screen. Pick Google Drive, or a folder on your phone.",
+                "One file with your tasks, lists, settings, photos and videos. Opens Android\u2019s Save screen. Pick Google Drive, or a folder on your phone.",
                 onSaveBackup)
             BackupRow(TickIcons.Restore, "Restore from a backup", "Pick a Purrdo backup file. You see what\u2019s in it before anything changes.", onRestore)
             if (hasSafetyCopy) {
-                BackupRow(TickIcons.Restore, "Go back to before the restore", "Puts back the tasks you had before your last restore.", onUndoRestore)
+                BackupRow(TickIcons.Restore, "Go back to before the restore", "Puts back the tasks and photos you had before your last restore.", onUndoRestore)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Back up every week", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Into a folder on your phone. Keeps the last 5.",
+                        "Into a folder on your phone. Keeps the last 5. Videos are saved as still pictures, to keep these small.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -767,7 +731,7 @@ private fun DriveCard(
             Column(Modifier.weight(1f)) {
                 Text("Back up to Drive every week", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "When you open Purrdo and a week has passed. Keeps the last 5.",
+                    "When you open Purrdo and a week has passed. Keeps the last 5. Videos are saved as still pictures.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -777,8 +741,8 @@ private fun DriveCard(
         BackupRow(
             TickIcons.CloudUp, "Back up to Drive now",
             if (settings.driveLastAt > 0) "Last: " + backupWhen(settings.driveLastAt) + " \u00B7 " +
-                (if (settings.driveCount == 1) "1 copy" else "${settings.driveCount} copies") + " in Drive"
-            else "No Drive backup yet",
+                (if (settings.driveCount == 1) "1 copy" else "${settings.driveCount} copies") + " in Drive. Includes your videos."
+            else "No Drive backup yet. Includes your videos.",
             onClick = { if (!busy) onBackupNow() },
         )
         BackupRow(
@@ -848,7 +812,7 @@ private fun backupWhen(at: Long): String =
     }
 
 @Composable
-private fun BackupRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
+internal fun BackupRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

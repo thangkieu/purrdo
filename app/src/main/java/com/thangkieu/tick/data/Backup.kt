@@ -6,18 +6,29 @@ import android.provider.DocumentsContract
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.OutputStream
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** Everything a backup file holds. Your photos are left out to keep the file small. */
+/**
+ * Your photos and videos in a backup: how each one sits, in your order, and the one [shown].
+ * [stills] counts the [videos] that would come back as only a picture, because this copy was saved without them.
+ */
+data class Covers(val list: List<PhotoRef>, val shown: String?, val videos: Set<String> = emptySet(), val stills: Int = 0)
+
+/** Everything a backup file holds. */
 data class BackupData(
     val savedAt: Long,
     val tasks: List<TaskEntity>,
     val lists: List<ListEntity>,
     val settings: AppSettings?,
     val subtasks: List<SubtaskEntity> = emptyList(),
+    /** Null in backups from before photos were in them; restoring one leaves your photos alone. */
+    val covers: Covers? = null,
+    /** The file the pictures are in, once it has been read. */
+    val pack: File? = null,
 )
 
 object BackupFormat {
@@ -127,6 +138,16 @@ object BackupFormat {
                     .put("groupByDate", s.groupByDate),
             )
         }
+        data.covers?.let { c ->
+            val list = JSONArray()
+            c.list.forEach { r ->
+                list.put(
+                    JSONObject().put("id", r.id).put("zoom", r.zoom.toDouble()).put("x", r.x.toDouble()).put("y", r.y.toDouble())
+                        .put("video", r.id in c.videos),
+                )
+            }
+            root.put("covers", JSONObject().put("shown", c.shown ?: JSONObject.NULL).put("list", list))
+        }
         return root.toString(1)
     }
 
@@ -166,37 +187,82 @@ object BackupFormat {
                 groupByDate = o.optBoolean("groupByDate", true),
             )
         }
-        BackupData(root.optLong("savedAt"), tasks, lists, settings, subtasks)
+        BackupData(root.optLong("savedAt"), tasks, lists, settings, subtasks, root.optJSONObject("covers")?.let { coversFrom(it) })
     }.getOrNull()
+
+    // The ids become file names, so anything that isn't one of Purrdo's is left out.
+    private val coverId = Regex("[A-Za-z0-9-]{1,40}")
+
+    private fun coversFrom(o: JSONObject): Covers {
+        val found = o.getJSONArray("list").objects().filter { coverId.matches(it.optString("id")) }.distinctBy { it.getString("id") }.take(Photos.MAX)
+        fun JSONObject.part(key: String, or: Double, within: ClosedFloatingPointRange<Float>) =
+            optDouble(key, or).takeIf { it.isFinite() }?.toFloat()?.coerceIn(within) ?: or.toFloat()
+        return Covers(
+            list = found.map { PhotoRef(it.getString("id"), it.part("zoom", 1.0, 1f..4f), it.part("x", 0.5, 0f..1f), it.part("y", 0.4, 0f..1f)) },
+            shown = o.optStringOrNull("shown"),
+            videos = found.filter { it.optBoolean("video") }.map { it.getString("id") }.toSet(),
+        )
+    }
 
     private fun JSONObject.optLongOrNull(key: String): Long? = if (isNull(key) || !has(key)) null else optLong(key)
     private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key) || !has(key)) null else optString(key)
 
-    /** "purrdo-backup-2026-12-16-0912.json" */
+    /** "purrdo-backup-2026-12-16-0912.zip" */
     fun fileName(at: Long): String =
         "purrdo-backup-" + LocalDateTime.ofInstant(Instant.ofEpochMilli(at), ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".json"
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".zip"
+
+    /** Whether a file is one of Purrdo's backups, from now or from before photos were in them. */
+    fun isBackup(name: String) = name.startsWith("purrdo-backup-") && (name.endsWith(".zip") || name.endsWith(".json"))
 }
 
 /** Reading and writing backup files: one you pick, the weekly folder, and the safety copy made before a restore. */
 object BackupFiles {
     private const val KEEP = 5
 
+    /** Far more than a full backup needs. Stops a wrongly picked film from filling the phone. */
+    private const val LARGEST = 600L * 1024 * 1024
+
     fun safetyFile(context: Context) = File(context.filesDir, "before-restore.json")
 
-    fun write(context: Context, uri: Uri, json: String): Boolean = runCatching {
-        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.toByteArray()) } != null
+    /** Where a backup waits while you decide about restoring it. */
+    fun pickedFile(context: Context) = File(context.cacheDir, "backup-to-restore")
+
+    fun write(context: Context, uri: Uri, save: (OutputStream) -> Unit): Boolean = runCatching {
+        context.contentResolver.openOutputStream(uri, "wt")?.use(save) != null
     }.getOrDefault(false)
 
-    fun read(context: Context, uri: Uri): String? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
-    }.getOrNull()
+    /** Copies a file you picked to [pickedFile]. Null when it can't be read. */
+    fun fetch(context: Context, uri: Uri): File? {
+        val to = pickedFile(context)
+        val ok = runCatching {
+            context.contentResolver.openInputStream(uri)!!.use { from ->
+                to.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    var total = 0L
+                    while (true) {
+                        val n = from.read(buf)
+                        if (n < 0) break
+                        total += n
+                        check(total <= LARGEST) { "Too big for a backup" }
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+        }.isSuccess
+        if (!ok) to.delete()
+        return to.takeIf { ok }
+    }
 
     /** Saves a new file into the weekly folder and removes the oldest so only the last five stay. */
-    fun writeToFolder(context: Context, folder: Uri, name: String, json: String): Boolean = runCatching {
+    fun writeToFolder(context: Context, folder: Uri, name: String, save: (OutputStream) -> Unit): Boolean = runCatching {
         val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-        val doc = DocumentsContract.createDocument(context.contentResolver, parent, "application/json", name) ?: return false
-        if (!write(context, doc, json)) return false
+        val doc = DocumentsContract.createDocument(context.contentResolver, parent, BackupPack.TYPE, name) ?: return false
+        if (!write(context, doc, save)) {
+            // Half a backup would take the place of a good one.
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, doc) }
+            return false
+        }
         prune(context, folder)
         true
     }.getOrDefault(false)
@@ -212,7 +278,7 @@ object BackupFiles {
             while (c.moveToNext()) {
                 val id = c.getString(0) ?: continue
                 val name = c.getString(1) ?: continue
-                if (name.startsWith("purrdo-backup-") && name.endsWith(".json")) found += id to name
+                if (BackupFormat.isBackup(name)) found += id to name
             }
         }
         // The names carry the date and time, so sorting by name puts the newest last.

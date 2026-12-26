@@ -211,11 +211,15 @@ class TickRepository private constructor(private val context: Context) {
         changed()
     }
 
-    suspend fun backupData(): BackupData =
-        BackupData(System.currentTimeMillis(), dao.allTasks(), dao.allLists(), settingsStore.current(), dao.allSubtasks())
+    suspend fun backupData(files: BackupPack.CoverFiles): BackupData {
+        val s = settingsStore.current()
+        val photos = s.photos.filter { files.photo(it.id).exists() }
+        val covers = Covers(photos, s.photoId, photos.map { it.id }.filter { files.video(it).exists() }.toSet())
+        return BackupData(System.currentTimeMillis(), dao.allTasks(), dao.allLists(), s, dao.allSubtasks(), covers)
+    }
 
     /**
-     * Replaces every task, subtask and list with the backup's, and puts its settings back. With sync on, your other phones follow.
+     * Replaces every task, subtask and list with the backup's, and puts its settings and photos back. With sync on, your other phones follow.
      * With sync off, the backup keeps its own times, so an old backup on a new phone can't undo newer work once it syncs.
      */
     suspend fun replaceWith(data: BackupData) {
@@ -244,7 +248,7 @@ class TickRepository private constructor(private val context: Context) {
             dao.insertSubtasks(subtasks)
         }
         before.forEach { Reminders.cancel(context, it.id); Reminders.dismiss(context, it.id) }
-        data.settings?.let { settingsStore.restoreFrom(it) }
+        data.settings?.let { settingsStore.restoreFrom(it, data.covers, System.currentTimeMillis()) }
         dao.allTasks().forEach { Reminders.schedule(context, it) }
         edited()
     }

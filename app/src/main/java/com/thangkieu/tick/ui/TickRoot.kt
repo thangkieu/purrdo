@@ -266,7 +266,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     fun runDrive(step: DriveStep, token: String) = scope.launch {
         when (step) {
             DriveStep.Connect -> toast(vm.driveConnect(token) ?: "Google Drive connected. Your tasks are backed up and in sync.")
-            DriveStep.BackupNow -> toast(vm.driveBackupNow(token) ?: "Backed up to Drive")
+            DriveStep.BackupNow -> toast(vm.driveBackupNow(token, videos = true) ?: "Backed up to Drive")
             DriveStep.SyncOn -> toast(vm.driveSyncOn(token) ?: "Sync is on. Turn it on on your other phones too.")
             DriveStep.SyncNow -> toast(vm.driveSyncNow(token) ?: "Synced")
             DriveStep.Restore -> vm.driveList(token).fold(
@@ -302,7 +302,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             Unit
         }
     }
-    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(com.thangkieu.tick.data.BackupPack.TYPE)) { uri ->
         if (uri != null) scope.launch { toast(if (vm.saveBackupTo(uri)) "Backup saved" else "Purrdo couldn't save the backup there. Try another place.") }
     }
     val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -387,6 +387,11 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
     val pileAnchors = remember { PileAnchors() }
     // When you last tapped for the next photo. It slides in once it's read, while the hourly or daily change fades.
     val photoTappedAt = remember { longArrayOf(Long.MIN_VALUE / 2) }
+    val nextPhoto: (() -> Unit)? =
+        if (s.backdrop == Backdrop.Photo && s.photos.size > 1) ({ photoTappedAt[0] = android.os.SystemClock.uptimeMillis(); vm.showNextPhoto() }) else null
+    // Undo for a removed photo lasts until Your photos closes.
+    val removedPhoto by vm.removedPhoto.collectAsState()
+    LaunchedEffect(photos) { if (!photos) vm.forgetRemovedPhoto() }
     val piling = falling && s.pileUp
     TickTheme(s, photoSeed = look?.seed) {
       // White status bar icons over the picture at the top; the pages without it follow the theme.
@@ -429,10 +434,12 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                             onPhotos = { if (s.photos.isEmpty()) choosePhoto() else photos = true },
                             onPhotoTap = when {
                                 s.photoTap == PhotoTap.Nothing && s.backdrop == Backdrop.Photo -> null
-                                s.photoTap == PhotoTap.Next && s.backdrop == Backdrop.Photo && s.photos.size > 1 -> ({ photoTappedAt[0] = android.os.SystemClock.uptimeMillis(); vm.showNextPhoto(); Unit })
+                                s.photoTap == PhotoTap.Next && nextPhoto != null -> nextPhoto
                                 s.photos.isEmpty() -> ::choosePhoto
                                 else -> ({ photos = true })
                             },
+                            onPhotoHold = { photos = true },
+                            onNextPhoto = nextPhoto,
                             header = header,
                             onNewList = { newList = true },
                             onEditList = { editList = it.id },
@@ -566,16 +573,13 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 photo = look?.image,
                 onMatchPhoto = vm::setMatchPhoto,
                 onPhotos = { colours = false; photos = true },
-                onPhotoTap = { vm.setPhotoTap(it) },
                 onBackdrop = vm::setBackdrop,
                 onDim = vm::setDim,
-                onBlur = vm::setBlur,
                 onFalling = vm::setFalling,
                 onPileUp = vm::setPileUp,
                 onPickPhoto = ::choosePhoto,
-                onAdjustPhoto = { colours = false; adjustingNew = false; adjusting = true },
                 onSaveBackup = { saveBackup.launch(com.thangkieu.tick.data.BackupFormat.fileName(System.currentTimeMillis())) },
-                onRestore = { openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain", "*/*")) },
+                onRestore = { openBackup.launch(arrayOf(com.thangkieu.tick.data.BackupPack.TYPE, "application/json", "application/octet-stream", "text/plain", "*/*")) },
                 onWeekly = { on -> if (on) weeklyFolder.launch(null) else scope.launch { vm.stopWeekly() } },
                 driveBusy = driveBusy,
                 onDriveConnect = { startDrive(DriveStep.Connect) },
@@ -607,8 +611,15 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onAdd = ::choosePhoto,
                 onShow = { vm.showPhoto(it) },
                 onPlace = { photos = false; adjustingNew = false; adjusting = true },
-                onRemove = { id -> if (s.photos.size == 1) photos = false; vm.removePhoto(id) },
+                onReorder = { vm.setPhotoOrder(it) },
+                onRemove = { vm.removePhoto(it) },
+                removed = removedPhoto,
+                onUndoRemove = { vm.undoRemovePhoto() },
+                onTap = { vm.setPhotoTap(it) },
                 onChange = { vm.setPhotoChange(it) },
+                onMatchPhoto = { vm.setMatchPhoto(it) },
+                onDim = { vm.setDim(it) },
+                onBlur = { vm.setBlur(it) },
             )
         }
         preparing?.let { progress ->
@@ -657,15 +668,24 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
             val when_ = java.time.Instant.ofEpochMilli(data.savedAt).atZone(java.time.ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a"))
             fun n(c: Int, w: String) = if (c == 1) "1 $w" else "$c ${w}s"
+            val covers = data.covers
+            val holds = listOfNotNull(
+                n(data.tasks.size, "task"), n(data.lists.size, "list"),
+                covers?.let { c -> (c.list.size - c.videos.size).takeIf { it > 0 }?.let { n(it, "photo") } },
+                covers?.videos?.size?.takeIf { it > 0 }?.let { n(it, "video") },
+            )
+            fun cancel() { pendingRestore = null; vm.dropPickedBackup() }
             AlertDialog(
-                onDismissRequest = { pendingRestore = null },
+                onDismissRequest = ::cancel,
                 title = { Text(if (pendingFromSafety) "Go back to before the restore?" else "Restore this backup?") },
                 text = {
                     Text(
-                        "From $when_. It has ${n(data.tasks.size, "task")} and ${n(data.lists.size, "list")}. " +
-                            "It replaces the ${n(tasks?.size ?: 0, "task")} and ${n(lists.size, "list")} on your phone now." +
+                        "From $when_. It has ${holds.dropLast(1).joinToString(", ")} and ${holds.last()}. " +
+                            "It replaces the ${n(tasks?.size ?: 0, "task")} and ${n(lists.size, "list")} on your phone now" +
+                            (if (covers != null) ", and your photos and videos." else ". Your photos stay as they are.") +
+                            (covers?.stills?.takeIf { it > 0 }?.let { " This copy was saved without videos, so ${if (it == 1) "1 comes" else "$it come"} back as a still picture." } ?: "") +
                             (if (s.syncOn) " Your other synced phones change too." else "") +
-                            if (pendingFromSafety) "" else " Purrdo saves your current tasks to a backup first, so you can go back.",
+                            if (pendingFromSafety) "" else " Purrdo keeps what you have now, so you can go back.",
                     )
                 },
                 confirmButton = {
@@ -685,7 +705,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                         ),
                     ) { Text("Replace") }
                 },
-                dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } },
+                dismissButton = { TextButton(onClick = ::cancel) { Text("Cancel") } },
             )
         }
         pendingDelete?.let { t ->
