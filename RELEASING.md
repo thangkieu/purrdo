@@ -23,6 +23,29 @@ A push to main only builds and tests the app. The APK from that run is on its Ac
 
 GitHub Actions tests the app, signs the release build and publishes it.
 
+The same run also builds the Mac app and adds `purrdo-mac.dmg` (Macs with an Apple chip) and
+`purrdo-mac-intel.dmg` (older Macs with an Intel chip) to the release.
+
+## The Mac app
+
+It isn't signed with an Apple Developer ID, so macOS stops it the first time:
+
+1. Open the DMG and drag Purrdo to Applications.
+2. Open Purrdo. macOS says it can't check it. Click Done.
+3. Go to System Settings > Privacy & Security, scroll down and click Open Anyway next to Purrdo.
+
+A new version may ask for this again. Talking, video covers and reminders that ring aren't on the Mac yet.
+
+For Google Drive sync it needs its own client, once:
+
+1. In Google Cloud, in the same project as the phone app, go to APIs & Services > Credentials and choose
+   Create credentials > OAuth client ID > Desktop app.
+2. In this repository's Settings > Secrets and variables > Actions, add `PURRDO_GOOGLE_CLIENT_ID` and
+   `PURRDO_GOOGLE_CLIENT_SECRET` from it.
+
+It has to be the same project, because the phone and the Mac can only see each other's files in Drive when Google
+counts them as one app.
+
 ## Set up the signing key (once)
 
 Do this on your own computer. `keytool` comes with Java and with Android Studio.

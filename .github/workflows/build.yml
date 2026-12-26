@@ -130,6 +130,63 @@ jobs:
             device-tests.txt
             screen.png
 
+  mac:
+    # Builds the Mac app, checks that it opens, and packs it into a DMG. It has to be built on a Mac.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            file: purrdo-mac.dmg
+          - runner: macos-15-intel
+            file: purrdo-mac-intel.dmg
+    runs-on: ${{ matrix.runner }}
+    env:
+      # Google's client for the Mac app's Drive sync. Without them the app builds, and says sync isn't set up.
+      PURRDO_GOOGLE_CLIENT_ID: ${{ secrets.PURRDO_GOOGLE_CLIENT_ID }}
+      PURRDO_GOOGLE_CLIENT_SECRET: ${{ secrets.PURRDO_GOOGLE_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test and build
+        run: ./gradlew --stacktrace desktopTest packageDmg
+      - name: Check the app's seal and open it from the DMG
+        run: |
+          mv app/build/compose/binaries/main/dmg/*.dmg "${{ matrix.file }}"
+          hdiutil attach -nobrowse -mountpoint /tmp/purrdo-dmg "${{ matrix.file }}"
+          cp -R /tmp/purrdo-dmg/Purrdo.app /tmp/Purrdo.app
+          hdiutil detach /tmp/purrdo-dmg
+          # A broken seal makes macOS call the app damaged, with no way to open it.
+          codesign --verify --deep --strict --verbose=2 /tmp/Purrdo.app
+          codesign -dv /tmp/Purrdo.app
+          JAVA_TOOL_OPTIONS="-Dpurrdo.folder=/tmp/purrdo-data" /tmp/Purrdo.app/Contents/MacOS/Purrdo > purrdo.log 2>&1 &
+          app=$!
+          sleep 25
+          screencapture -x mac-screen.png || true
+          cat purrdo.log
+          kill -0 $app
+          test -s /tmp/purrdo-data/tick.db
+          if grep -qE "Exception|Error" purrdo.log; then echo "Purrdo ran into an error"; exit 1; fi
+          kill $app
+      - name: Upload the DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
+      - name: Upload what it looked like
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.runner }}-check
+          path: |
+            mac-screen.png
+            purrdo.log
+            app/build/reports/tests
+
   versioned-release:
     # A version tag gets its own release with purrdo.apk, signed with the release key.
     # v1.4.0 is a normal release; v1.4.0-beta.1 is a pre-release.
@@ -173,3 +230,18 @@ jobs:
           else
             gh release create "$tag" purrdo.apk --title "Purrdo $tag" --verify-tag "${kind[@]}" "${text[@]}"
           fi
+
+  mac-release:
+    # Adds the Mac app to the release once the phone app is there, so a Mac problem never holds up the APK.
+    needs: [versioned-release, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: purrdo-mac*.dmg
+          merge-multiple: true
+      - name: Add the DMGs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" purrdo-mac.dmg purrdo-mac-intel.dmg --clobber
