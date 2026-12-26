@@ -219,6 +219,10 @@ class TickRepository private constructor(private val context: AppContext) {
         return BackupData(System.currentTimeMillis(), dao.allTasks(), dao.allLists(), s, dao.allSubtasks(), covers)
     }
 
+    /** Nothing here is yours yet: no tasks or photos, and only untouched starter lists. */
+    suspend fun isEmpty(): Boolean =
+        dao.allTasks().isEmpty() && dao.allLists().all { it.updatedAt == 0L } && settingsStore.current().photos.isEmpty()
+
     /**
      * Replaces every task, subtask and list with the backup's, and puts its settings and photos back. With sync on, your other phones follow.
      * With sync off, the backup keeps its own times, so an old backup on a new phone can't undo newer work once it syncs.

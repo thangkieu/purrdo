@@ -88,6 +88,11 @@ object SyncFormat {
         .put("gone", JSONArray().apply { s.gone.toSortedMap().forEach { (uid, at) -> put(JSONObject().put("uid", uid).put("at", at)) } })
         .toString()
 
+    /** Whether a file [fromJson] can't read comes from a newer Purrdo, rather than being damaged. */
+    fun isNewer(text: String): Boolean = runCatching {
+        JSONObject(text).let { it.optString("app") == BackupFormat.APP && it.optString("kind") == KIND && it.getInt("format") > FORMAT }
+    }.getOrDefault(false)
+
     /** Null when this isn't a sync file this version of Purrdo can read. */
     fun fromJson(text: String): SyncState? = runCatching {
         val root = JSONObject(text)

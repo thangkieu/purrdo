@@ -86,6 +86,8 @@ class SyncTest {
         assertNull(SyncFormat.fromJson("not json"))
         assertNull(SyncFormat.fromJson(BackupFormat.toJson(BackupData(1, emptyList(), emptyList(), null))))
         assertNull(SyncFormat.fromJson(SyncFormat.toJson(SyncState()).replace("\"format\":1", "\"format\":99")))
+        assertEquals(true, SyncFormat.isNewer(SyncFormat.toJson(SyncState()).replace("\"format\":1", "\"format\":99")))
+        assertEquals(false, SyncFormat.isNewer("{\"app\":\"Purrdo\""))
     }
 
     @Test

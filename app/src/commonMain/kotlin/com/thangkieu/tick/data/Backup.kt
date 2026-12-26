@@ -215,10 +215,8 @@ object BackupFormat {
     fun isBackup(name: String) = name.startsWith("purrdo-backup-") && (name.endsWith(".zip") || name.endsWith(".json"))
 }
 
-/** Reading and writing backup files: one you pick, the weekly folder, and the safety copy made before a restore. Places are addresses the pickers gave. */
+/** Reading and writing backup files: one you pick, and the weekly folder. Places are addresses the pickers gave. */
 expect object BackupFiles {
-    fun safetyFile(context: AppContext): File
-
     /** Where a backup waits while you decide about restoring it. */
     fun pickedFile(context: AppContext): File
 
@@ -235,6 +233,35 @@ expect object BackupFiles {
 
     /** Saves a new file into the weekly folder and removes the oldest so only the last five stay. */
     fun writeToFolder(context: AppContext, folder: String, name: String, save: (OutputStream) -> Unit): Boolean
+}
+
+/**
+ * What you had before each of your last restores, newest last. "Go back" takes the newest one, so restoring twice in a
+ * row still leads back to where you began.
+ */
+class SafetyCopies(private val folder: File) {
+    /** The oldest first. Older versions kept just one, without a time in its name. */
+    fun all(): List<File> = folder.listFiles().orEmpty().mapNotNull { f -> NAME.matchEntire(f.name)?.let { f to timeOf(it) } }
+        .sortedBy { it.second }.map { it.first }
+
+    fun newest(): File? = all().lastOrNull()
+
+    fun add(text: String, now: Long = System.currentTimeMillis()): File {
+        val last = newest()?.let { NAME.matchEntire(it.name) }?.let { timeOf(it) } ?: 0
+        val file = File(folder, "before-restore-${maxOf(now, last + 1)}.json")
+        val part = File(file.path + ".part")
+        part.writeText(text)
+        check(part.renameTo(file)) { "Couldn't keep ${file.name}" }
+        all().dropLast(KEEP).forEach { it.delete() }
+        return file
+    }
+
+    private fun timeOf(name: MatchResult) = name.groupValues[1].toLongOrNull() ?: 0
+
+    companion object {
+        const val KEEP = 5
+        private val NAME = Regex("before-restore(?:-(\\d{1,18}))?\\.json")
+    }
 }
 
 /** Far more than a full backup needs. Stops a wrongly picked film from filling the phone. */

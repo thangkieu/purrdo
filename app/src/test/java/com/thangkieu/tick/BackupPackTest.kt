@@ -7,6 +7,7 @@ import com.thangkieu.tick.data.BackupFormat
 import com.thangkieu.tick.data.BackupPack
 import com.thangkieu.tick.data.Covers
 import com.thangkieu.tick.data.PhotoRef
+import com.thangkieu.tick.data.SafetyCopies
 import com.thangkieu.tick.data.TaskEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,5 +119,20 @@ class BackupPackTest {
     @Test fun idsThatAreNotPurrdosNeverBecomeFiles() {
         val bad = full.copy(covers = Covers(listOf(PhotoRef("../../evil"), PhotoRef("10", 900f, -3f, 0.5f)), null))
         assertEquals(listOf(PhotoRef("10", 4f, 0f, 0.5f)), BackupFormat.fromJson(BackupFormat.toJson(bad))!!.covers!!.list)
+    }
+
+    @Test
+    fun theLastFiveSafetyCopiesAreKeptAndTheOldOneStillCounts() {
+        val folder = tmp.newFolder()
+        File(folder, "before-restore.json").writeText("old")
+        File(folder, "settings.json").writeText("not a copy")
+        val copies = SafetyCopies(folder)
+        assertEquals("old", copies.newest()?.readText())
+        // Two in the same moment, or after the clock went back, still keep their order.
+        for ((text, at) in listOf("a" to 10L, "b" to 10L, "c" to 5L)) copies.add(text, at)
+        assertEquals(listOf("old", "a", "b", "c"), copies.all().map { it.readText() })
+        for (n in 1..3) copies.add("$n", 100L + n)
+        assertEquals(listOf("b", "c", "1", "2", "3"), copies.all().map { it.readText() })
+        assertEquals(6, folder.list()!!.size)
     }
 }

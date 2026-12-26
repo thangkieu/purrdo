@@ -72,8 +72,6 @@ actual object BackgroundSync {
 actual object BackupFiles {
     private const val KEEP = 5
 
-    actual fun safetyFile(context: AppContext) = File(context.folder, "before-restore.json")
-
     actual fun pickedFile(context: AppContext) = File(context.cacheFolder, "backup-to-restore")
 
     actual fun write(context: AppContext, place: String, save: (OutputStream) -> Unit): Boolean = runCatching { File(place).outputStream().use(save) }.isSuccess
