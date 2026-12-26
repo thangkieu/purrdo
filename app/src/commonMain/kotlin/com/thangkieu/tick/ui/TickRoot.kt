@@ -569,6 +569,7 @@ fun TickRoot(vm: MainViewModel, launch: Launch?, onLaunchHandled: () -> Unit, on
                 onWallpaper = vm::setMatchWallpaper,
                 onThemeMode = vm::setThemeMode,
                 onConfirmDelete = vm::setConfirmDelete,
+                onRingAfterQuit = vm::setRingAfterQuit,
                 dark = dark,
                 photo = look?.image,
                 onMatchPhoto = vm::setMatchPhoto,

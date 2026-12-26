@@ -36,7 +36,10 @@ It isn't signed with an Apple Developer ID, so macOS stops it the first time:
 
 A new version may ask for this again. Talking and video covers aren't on the Mac yet.
 
-Closing the window keeps Purrdo in the menu bar, so reminders still ring. They don't ring after you quit it (Cmd+Q).
+Closing the window keeps Purrdo in the menu bar, so reminders still ring. After you quit it (Cmd+Q), the
+Mac opens it again in the menu bar when a reminder is due, unless you turn that off in Settings. For that Purrdo keeps
+`~/Library/LaunchAgents/com.thangkieu.tick.reminders.plist`, which macOS may list under Login Items as "sh". Purrdo has
+to be in Applications for this, not opened from the DMG.
 
 For Google Drive sync it needs its own client, once:
 

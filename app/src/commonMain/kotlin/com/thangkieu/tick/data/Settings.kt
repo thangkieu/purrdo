@@ -87,6 +87,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     /** Ask "Delete this task?" before a task is removed. */
     val confirmDelete: Boolean = true,
+    /** On a computer: open again for a reminder after you quit. */
+    val ringAfterQuit: Boolean = true,
     val backdrop: Backdrop = Backdrop.None,
     /** How much the picture at the top is darkened, 0 to 0.7. */
     val dim: Float = 0f,
@@ -144,6 +146,7 @@ class SettingsStore(private val context: AppContext) {
     private val wallpaperKey = booleanPreferencesKey("match_wallpaper")
     private val themeKey = stringPreferencesKey("theme_mode")
     private val confirmDeleteKey = booleanPreferencesKey("confirm_delete")
+    private val ringAfterQuitKey = booleanPreferencesKey("ring_after_quit")
     private val backdropKey = stringPreferencesKey("backdrop")
     // Not the old "backdrop_dim": that was a wash behind the tasks, this darkens the picture at the top.
     private val dimKey = floatPreferencesKey("photo_dim")
@@ -180,6 +183,7 @@ class SettingsStore(private val context: AppContext) {
             matchWallpaper = it[wallpaperKey] ?: false,
             themeMode = ThemeMode.from(it[themeKey]),
             confirmDelete = it[confirmDeleteKey] ?: true,
+            ringAfterQuit = it[ringAfterQuitKey] ?: true,
             backdrop = Backdrop.from(it[backdropKey]),
             dim = it[dimKey] ?: 0f,
             // Before the slider, blur was on or off; on becomes Medium.
@@ -225,6 +229,10 @@ class SettingsStore(private val context: AppContext) {
 
     suspend fun setConfirmDelete(on: Boolean) {
         context.settingsStore.edit { it[confirmDeleteKey] = on }
+    }
+
+    suspend fun setRingAfterQuit(on: Boolean) {
+        context.settingsStore.edit { it[ringAfterQuitKey] = on }
     }
 
     suspend fun setBackdrop(b: Backdrop) {

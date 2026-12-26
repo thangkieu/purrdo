@@ -116,6 +116,8 @@ class MainViewModel(private val app: AppContext) : ViewModel() {
 
     fun setConfirmDelete(on: Boolean) = viewModelScope.launch { repo.setConfirmDelete(on) }
 
+    fun setRingAfterQuit(on: Boolean) = viewModelScope.launch { repo.setRingAfterQuit(on) }
+
     fun setBackdrop(b: Backdrop) = viewModelScope.launch { repo.settingsStore.setBackdrop(b) }
 
     fun setDim(dim: Float) = viewModelScope.launch { repo.settingsStore.setDim(dim) }

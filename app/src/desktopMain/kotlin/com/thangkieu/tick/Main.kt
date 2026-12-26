@@ -57,28 +57,32 @@ import com.thangkieu.tick.platform.DesktopApp
 import com.thangkieu.tick.platform.Hanken
 import com.thangkieu.tick.platform.LocalAppContext
 import com.thangkieu.tick.platform.onMac
+import com.thangkieu.tick.data.SettingsStore
 import com.thangkieu.tick.reminders.Reminders
 import com.thangkieu.tick.reminders.SNOOZE_MINUTES
+import com.thangkieu.tick.reminders.WakeUps
 import com.thangkieu.tick.reminders.reminderText
 import com.thangkieu.tick.ui.Launch
 import com.thangkieu.tick.ui.MainViewModel
 import com.thangkieu.tick.ui.TickRoot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.runBlocking
 import java.awt.Desktop
 import java.awt.Dimension
 import java.awt.desktop.AppForegroundEvent
 import java.awt.desktop.AppForegroundListener
 import java.awt.desktop.AppReopenedListener
 
-fun main() {
+fun main(args: Array<String>) {
+    val forReminder = WakeUps.FOR_REMINDER in args
     // Lets macOS draw the menu bar icon black or white to suit the menu bar.
     System.setProperty("apple.awt.enableTemplateImages", "true")
     val app = DesktopApp.standard()
     application {
         val vm = remember { MainViewModel(app) }
         var launch by remember { mutableStateOf<Launch?>(null) }
-        var open by remember { mutableStateOf(true) }
+        var open by remember { mutableStateOf(!(forReminder && isTraySupported)) }
         // Counts the times Purrdo was asked to come to the front.
         var asked by remember { mutableIntStateOf(0) }
         val windowState = rememberWindowState(width = 440.dp, height = 860.dp)
@@ -93,8 +97,14 @@ fun main() {
             launch = Launch.NewTask
         }
 
+        fun quit() {
+            // The last second's changes may not be written down yet.
+            runBlocking { WakeUps.keep(app, Reminders.waiting(), SettingsStore(app).current().ringAfterQuit) }
+            exitApplication()
+        }
+
         LaunchedEffect(Unit) {
-            Reminders.run(app) { tray.sendNotification(Notification(it.title, reminderText(it), Notification.Type.None)) }
+            Reminders.run(app, forReminder) { tray.sendNotification(Notification(it.title, reminderText(it), Notification.Type.None)) }
         }
         if (onMac) DisposableEffect(Unit) {
             val desktop = Desktop.getDesktop()
@@ -111,7 +121,7 @@ fun main() {
             desktop.addAppEventListener(forward)
             desktop.setQuitHandler { _, answer ->
                 answer.cancelQuit()
-                exitApplication()
+                quit()
             }
             onDispose {
                 desktop.removeAppEventListener(reopened)
@@ -124,7 +134,7 @@ fun main() {
                 Item("Open Purrdo", onClick = ::show)
                 Item("New task", onClick = ::newTask)
                 Separator()
-                Item("Quit Purrdo", onClick = ::exitApplication)
+                Item("Quit Purrdo", onClick = ::quit)
             }
         }
         Window(

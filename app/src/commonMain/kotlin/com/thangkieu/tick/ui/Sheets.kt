@@ -403,6 +403,7 @@ fun ColourSheet(
     onWallpaper: (Boolean) -> Unit,
     onThemeMode: (ThemeMode) -> Unit,
     onConfirmDelete: (Boolean) -> Unit,
+    onRingAfterQuit: (Boolean) -> Unit,
     dark: Boolean = false,
     photo: ImageBitmap? = null,
     onBackdrop: (Backdrop) -> Unit = {},
@@ -636,11 +637,18 @@ fun ColourSheet(
                 Switch(checked = settings.confirmDelete, onCheckedChange = onConfirmDelete)
             }
             if (!Device.isPhone) {
-                Text(
-                    "Reminders ring while Purrdo is open or in the menu bar. They don't ring after you quit it.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Ring reminders after you quit", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (settings.ringAfterQuit) "Purrdo opens again in the menu bar when one is due"
+                            else "Off: they ring only while Purrdo is open or in the menu bar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = settings.ringAfterQuit, onCheckedChange = onRingAfterQuit)
+                }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             SheetTitle("Backup")

@@ -205,6 +205,7 @@ class TickRepository private constructor(private val context: AppContext) {
     }
 
     suspend fun setConfirmDelete(on: Boolean) = settingsStore.setConfirmDelete(on)
+    suspend fun setRingAfterQuit(on: Boolean) = settingsStore.setRingAfterQuit(on)
 
     suspend fun setThemeMode(mode: ThemeMode) {
         settingsStore.setThemeMode(mode)
