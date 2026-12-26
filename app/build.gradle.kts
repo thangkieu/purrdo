@@ -181,6 +181,21 @@ tasks.named<ProcessResources>("desktopProcessResources") {
     from(googleClient)
 }
 
+// On an Apple chip the app always gets a seal, even without an Apple account, but on Intel it gets none. Without
+// one macOS can't tell the app's files belong together. This gives it the same free seal, from the inside out.
+val intelMac = System.getProperty("os.name").startsWith("Mac") && System.getProperty("os.arch") == "x86_64"
+if (intelMac) tasks.matching { it.name == "createDistributable" }.configureEach {
+    doLast {
+        val app = layout.buildDirectory.dir("compose/binaries/main/app/Purrdo.app").get().asFile
+        val runtime = File(app, "Contents/runtime")
+        val inside = app.walk().filter { it.isFile && (it.extension == "dylib" || it.name == "jspawnhelper") }.toList()
+        (inside + runtime + app).forEach {
+            val sign = ProcessBuilder("/usr/bin/codesign", "--force", "--sign", "-", it.path).inheritIO().start()
+            check(sign.waitFor() == 0) { "Couldn't seal $it" }
+        }
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "com.thangkieu.tick.MainKt"
